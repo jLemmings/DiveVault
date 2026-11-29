@@ -59,30 +59,46 @@ export default {
       :need="needs('guide', draft.guide)"
       @update:model-value="$emit('change', 'guide', $event)"
     />
-    <label class="field" :class="{ need: needs('weather_description', draft[keys.weather]) }">
-      {{ labelled("weather_description", "Weather") }}
-      <input
-        :value="draft[keys.weather]"
+    <UFormField
+      class="field"
+      :class="{ need: needs('weather_description', draft[keys.weather]) }"
+      :label="labelled('weather_description', 'Weather')"
+    >
+      <UInput
+        :model-value="draft[keys.weather]"
         :placeholder="manual ? $tx('Sunny, calm') : ''"
-        @input="$emit('change', keys.weather, $event.target.value)"
+        @update:model-value="$emit('change', keys.weather, $event)"
       />
-    </label>
-    <label class="field" :class="{ need: needs('visibility', draft.visibility) }">
-      {{ labelled("visibility", "Visibility") }}
-      <input :value="draft.visibility" :placeholder="manual ? '18 m' : ''" @input="$emit('change', 'visibility', $event.target.value)" />
-    </label>
-    <label class="field" :class="{ need: needs('wetsuit_description', draft[keys.suit]) }">
-      {{ labelled("wetsuit_description", "Suit") }}
-      <input
-        :value="draft[keys.suit]"
+    </UFormField>
+    <UFormField class="field" :class="{ need: needs('visibility', draft.visibility) }" :label="labelled('visibility', 'Visibility')">
+      <UInput
+        :model-value="draft.visibility"
+        :placeholder="manual ? '18 m' : ''"
+        @update:model-value="$emit('change', 'visibility', $event)"
+      />
+    </UFormField>
+    <UFormField
+      class="field"
+      :class="{ need: needs('wetsuit_description', draft[keys.suit]) }"
+      :label="labelled('wetsuit_description', 'Suit')"
+    >
+      <UInput
+        :model-value="draft[keys.suit]"
         :placeholder="manual ? $tx('5 mm full suit') : ''"
-        @input="$emit('change', keys.suit, $event.target.value)"
+        @update:model-value="$emit('change', keys.suit, $event)"
       />
-    </label>
-    <label class="field" :class="{ need: needs('weight_description', draft[keys.weights]) }">
-      {{ labelled("weight_description", "Weights") }}
-      <input :value="draft[keys.weights]" :placeholder="manual ? '8 kg' : ''" @input="$emit('change', keys.weights, $event.target.value)" />
-    </label>
+    </UFormField>
+    <UFormField
+      class="field"
+      :class="{ need: needs('weight_description', draft[keys.weights]) }"
+      :label="labelled('weight_description', 'Weights')"
+    >
+      <UInput
+        :model-value="draft[keys.weights]"
+        :placeholder="manual ? '8 kg' : ''"
+        @update:model-value="$emit('change', keys.weights, $event)"
+      />
+    </UFormField>
     <slot name="after"></slot>
   </div>
 </template>

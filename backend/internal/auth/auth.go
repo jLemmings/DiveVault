@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -128,37 +129,133 @@ func TokenVersion(claims Claims) int {
 	}
 }
 
+// Password hashes are stored as "scrypt$ln=<log2 N>,r=<r>,p=<p>$<salt>$<key>"
+// so the cost can be raised later. Hashes in the original
+// "scrypt$<salt>$<key>" format used N=2^14, r=8, p=1 and are upgraded on the
+// next successful login (see NeedsRehash).
+//
+// The current parameters (N=2^15, r=8, p=3) are one of the OWASP-recommended
+// scrypt configurations. They cost as much CPU as N=2^17, p=1 but need only
+// 32 MiB of memory per hash instead of 128 MiB.
+const (
+	scryptLogN    = 15
+	scryptR       = 8
+	scryptP       = 3
+	scryptKeyLen  = 64
+	scryptSaltLen = 16
+
+	legacyScryptLogN = 14
+	legacyScryptR    = 8
+	legacyScryptP    = 1
+)
+
+// maxConcurrentHashes bounds the memory scrypt can claim at once
+// (32 MiB per hash), so a burst of logins cannot exhaust the process memory.
+const maxConcurrentHashes = 4
+
+var hashSlots = make(chan struct{}, maxConcurrentHashes)
+
+type scryptParams struct {
+	logN int
+	r    int
+	p    int
+}
+
+var currentScryptParams = scryptParams{logN: scryptLogN, r: scryptR, p: scryptP}
+
 func HashPassword(password string) (string, error) {
-	salt := make([]byte, 16)
+	salt := make([]byte, scryptSaltLen)
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
-	return hashPasswordWithSalt(password, salt)
+	return hashPasswordWithSalt(password, salt, currentScryptParams)
 }
 
 func VerifyPassword(password string, passwordHash string) bool {
-	if !strings.HasPrefix(passwordHash, "scrypt$") {
+	params, salt, expected, ok := parsePasswordHash(passwordHash)
+	if !ok {
 		return false
 	}
+	actual, err := scryptKey(password, salt, params, len(expected))
+	if err != nil {
+		return false
+	}
+	return hmac.Equal(actual, expected)
+}
+
+// NeedsRehash reports whether a stored hash uses weaker parameters than the
+// current ones and should be replaced after a successful login.
+func NeedsRehash(passwordHash string) bool {
+	params, _, _, ok := parsePasswordHash(passwordHash)
+	return ok && params != currentScryptParams
+}
+
+func parsePasswordHash(passwordHash string) (scryptParams, []byte, []byte, bool) {
 	parts := strings.Split(passwordHash, "$")
-	if len(parts) != 3 {
-		return false
+	if len(parts) < 3 || parts[0] != "scrypt" {
+		return scryptParams{}, nil, nil, false
 	}
-	salt, err := hex.DecodeString(parts[1])
+	params := scryptParams{logN: legacyScryptLogN, r: legacyScryptR, p: legacyScryptP}
+	encoded := parts[1:]
+	switch len(parts) {
+	case 3:
+	case 4:
+		parsed, ok := parseScryptParams(parts[1])
+		if !ok {
+			return scryptParams{}, nil, nil, false
+		}
+		params = parsed
+		encoded = parts[2:]
+	default:
+		return scryptParams{}, nil, nil, false
+	}
+	salt, err := hex.DecodeString(encoded[0])
 	if err != nil {
-		return false
+		return scryptParams{}, nil, nil, false
 	}
-	actual, err := hashPasswordWithSalt(password, salt)
-	if err != nil {
-		return false
+	key, err := hex.DecodeString(encoded[1])
+	if err != nil || len(key) == 0 {
+		return scryptParams{}, nil, nil, false
 	}
-	return hmac.Equal([]byte(actual), []byte(passwordHash))
+	return params, salt, key, true
+}
+
+func parseScryptParams(value string) (scryptParams, bool) {
+	params := scryptParams{}
+	seen := 0
+	for _, field := range strings.Split(value, ",") {
+		name, raw, ok := strings.Cut(field, "=")
+		if !ok {
+			return scryptParams{}, false
+		}
+		number, err := strconv.Atoi(raw)
+		if err != nil || number < 1 {
+			return scryptParams{}, false
+		}
+		switch name {
+		case "ln":
+			params.logN = number
+		case "r":
+			params.r = number
+		case "p":
+			params.p = number
+		default:
+			return scryptParams{}, false
+		}
+		seen++
+	}
+	// Reject parameters that are missing or absurdly expensive: a tampered
+	// row must not be able to make verification allocate gigabytes.
+	if seen != 3 || params.logN > 20 || params.r > 32 || params.p > 16 {
+		return scryptParams{}, false
+	}
+	return params, true
 }
 
 // dummyPasswordHash is verified against when a login targets an unknown
 // account so that response timing does not reveal which emails exist.
 var dummyPasswordHash = func() string {
-	hash, err := hashPasswordWithSalt("divevault-dummy-password", make([]byte, 16))
+	hash, err := hashPasswordWithSalt("divevault-dummy-password", make([]byte, scryptSaltLen), currentScryptParams)
 	if err != nil {
 		panic(err)
 	}
@@ -176,12 +273,18 @@ func HashToken(token string) string {
 	return hex.EncodeToString(digest[:])
 }
 
-func hashPasswordWithSalt(password string, salt []byte) (string, error) {
-	digest, err := scrypt.Key([]byte(password), salt, 1<<14, 8, 1, 64)
+func hashPasswordWithSalt(password string, salt []byte, params scryptParams) (string, error) {
+	digest, err := scryptKey(password, salt, params, scryptKeyLen)
 	if err != nil {
 		return "", err
 	}
-	return "scrypt$" + hex.EncodeToString(salt) + "$" + hex.EncodeToString(digest), nil
+	return fmt.Sprintf("scrypt$ln=%d,r=%d,p=%d$%s$%s", params.logN, params.r, params.p, hex.EncodeToString(salt), hex.EncodeToString(digest)), nil
+}
+
+func scryptKey(password string, salt []byte, params scryptParams, keyLen int) ([]byte, error) {
+	hashSlots <- struct{}{}
+	defer func() { <-hashSlots }()
+	return scrypt.Key([]byte(password), salt, 1<<params.logN, params.r, params.p, keyLen)
 }
 
 func IssueSessionToken(userID string, email string, role string, tokenVersion int, secret string, issuer string, audience string, ttlSeconds int) (string, error) {

@@ -28,7 +28,22 @@ export default {
   mounted() {
     this.load();
   },
+  computed: {
+    userColumns() {
+      return [
+        { id: "name", header: this.$tx("Name") },
+        { id: "email", header: this.$tx("Email") },
+        { id: "role", header: this.$tx("Role") },
+        { id: "seen", header: this.$tx("Last signed in") },
+        { id: "actions", header: "", meta: { class: { td: "text-right" } } }
+      ];
+    }
+  },
   methods: {
+    initialsOf(user) {
+      const words = this.fullName(user).split(/\s+/).filter(Boolean);
+      return (words.length > 1 ? words[0][0] + words[words.length - 1][0] : (words[0] || "?").slice(0, 2)).toUpperCase();
+    },
     async load() {
       this.error = "";
       try {
@@ -56,15 +71,16 @@ export default {
         this.busy = false;
       }
     },
-    async setRegistration(event) {
-      const input = event.target;
-      const open = input.checked;
+    // The switch moves at once and moves back if the server says no.
+    async setRegistration(value) {
+      const open = Boolean(value);
+      const before = this.registrationOpen;
+      this.registrationOpen = open;
       const saved = await this.run(
         async () => requireJson(await updateAuthSettings(this.api, { public_registration_enabled: open })),
         open ? "Anyone can register now." : "Registration is by invitation only."
       );
-      if (saved) this.registrationOpen = open;
-      else input.checked = this.registrationOpen;
+      if (!saved) this.registrationOpen = before;
     },
     async setActive(user) {
       const saved = await this.run(
@@ -115,49 +131,67 @@ export default {
           <p class="soft">{{ $tx("Only you see this, as the owner of this DiveVault.") }}</p>
         </div>
         <div class="row">
-          <label class="check">
-            <input type="checkbox" :checked="registrationOpen" :disabled="!loaded || busy" @change="setRegistration" />{{
-              $tx("Anyone can register")
-            }}
-          </label>
-          <button type="button" class="btn line" @click="inviting = true">{{ $tx("Invite someone") }}</button>
-          <button type="button" class="link" @click="editing = { user: null }">{{ $tx("Create an account") }}</button>
+          <UCheckbox
+            :model-value="registrationOpen"
+            :disabled="!loaded || busy"
+            @update:model-value="setRegistration"
+            :label="$tx('Anyone can register')"
+          />
+          <UButton color="neutral" variant="outline" icon="i-lucide-send" @click="inviting = true">{{ $tx("Invite someone") }}</UButton>
+          <UButton icon="i-lucide-user-plus" @click="editing = { user: null }">{{ $tx("Create an account") }}</UButton>
         </div>
       </div>
-      <button v-if="!loaded && error" type="button" class="link" @click="load">{{ $tx("Try again") }}</button>
-      <div v-if="loaded" class="scroll">
-        <table class="log folds">
-          <thead>
-            <tr>
-              <th>{{ $tx("Name") }}</th>
-              <th>{{ $tx("Email") }}</th>
-              <th>{{ $tx("Role") }}</th>
-              <th>{{ $tx("Last signed in") }}</th>
-              <th>
-                <span class="sr-only">{{ $tx("Actions") }}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="user in users" :key="user.id">
-              <td class="free">
-                <strong>{{ fullName(user) }}</strong>
-              </td>
-              <td class="free" :data-label="$tx('Email')">{{ user.email }}</td>
-              <td :data-label="$tx('Role')">{{ roleOf(user) }}</td>
-              <td :data-label="$tx('Last signed in')">{{ lastSeen(user) }}</td>
-              <td v-if="user.id === ownerId" class="soft">{{ $tx("Can't be removed") }}</td>
-              <td v-else class="line-actions">
-                <button type="button" class="link" :disabled="busy" @click="editing = { user }">{{ $tx("Edit") }}</button>
-                <button type="button" class="link" :disabled="busy" @click="setActive(user)">
-                  {{ user.is_active ? $tx("Deactivate") : $tx("Reactivate") }}
-                </button>
-                <button type="button" class="link" :disabled="busy" @click="remove(user)">{{ $tx("Delete") }}</button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <UButton v-if="!loaded && error" color="neutral" variant="outline" icon="i-lucide-rotate-ccw" class="self-start" @click="load">{{
+        $tx("Try again")
+      }}</UButton>
+      <UTable v-if="loaded" class="card flush" :data="users" :columns="userColumns" :ui="{ base: 'folds' }">
+        <template #name-cell="{ row }">
+          <UUser :name="fullName(row.original)" :avatar="{ text: initialsOf(row.original), size: 'sm' }" />
+        </template>
+        <template #email-cell="{ row }"
+          ><span class="phone-label">{{ $tx("Email") }}</span
+          >{{ row.original.email }}</template
+        >
+        <template #role-cell="{ row }">
+          <span class="phone-label">{{ $tx("Role") }}</span>
+          <UBadge :color="row.original.id === ownerId ? 'primary' : 'neutral'" variant="soft">{{ roleOf(row.original) }}</UBadge>
+        </template>
+        <template #seen-cell="{ row }"
+          ><span class="phone-label">{{ $tx("Last signed in") }}</span
+          >{{ lastSeen(row.original) }}</template
+        >
+        <template #actions-header
+          ><span class="sr-only">{{ $tx("Actions") }}</span></template
+        >
+        <template #actions-cell="{ row }">
+          <span v-if="row.original.id === ownerId" class="soft">{{ $tx("Can't be removed") }}</span>
+          <span v-else class="line-actions-inner">
+            <UButton
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              icon="i-lucide-pencil"
+              :disabled="busy"
+              @click="editing = { user: row.original }"
+            >
+              {{ $tx("Edit") }}
+            </UButton>
+            <UButton
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              :icon="row.original.is_active ? 'i-lucide-pause' : 'i-lucide-play'"
+              :disabled="busy"
+              @click="setActive(row.original)"
+            >
+              {{ row.original.is_active ? $tx("Deactivate") : $tx("Reactivate") }}
+            </UButton>
+            <UButton color="error" variant="ghost" size="sm" icon="i-lucide-trash-2" :disabled="busy" @click="remove(row.original)">
+              {{ $tx("Delete") }}
+            </UButton>
+          </span>
+        </template>
+      </UTable>
     </div>
     <invite-dialog v-if="inviting" :api="api" @close="inviting = false" />
     <user-dialog v-if="editing" :api="api" :user="editing.user" @close="editing = null" @saved="accountSaved" />

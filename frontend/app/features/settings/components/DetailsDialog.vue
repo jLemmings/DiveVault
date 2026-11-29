@@ -39,11 +39,11 @@ export default {
     @close="$emit('close')"
   >
     <form class="stack" @submit.prevent="submit">
-      <label class="field">{{ $tx("Name") }}<input v-model="draftName" autocomplete="name" /></label>
-      <label class="field">{{ $tx("Email") }}<input v-model="draftEmail" type="email" autocomplete="email" /></label>
+      <UFormField :label="$tx('Name')"><UInput v-model="draftName" autocomplete="name" /></UFormField>
+      <UFormField :label="$tx('Email')"><UInput v-model="draftEmail" type="email" autocomplete="email" /></UFormField>
       <chart-note :error="error" />
       <div class="row">
-        <button class="btn" type="submit" :disabled="saving">{{ saving ? $tx("Saving…") : $tx("Save details") }}</button>
+        <UButton type="submit" :disabled="saving">{{ saving ? $tx("Saving…") : $tx("Save details") }}</UButton>
       </div>
     </form>
   </chart-dialog>

@@ -6,7 +6,6 @@ import { divePath } from "~/routing/routes.js";
 import TideLine from "~/shared/components/chart/TideLine.vue";
 import ChartNote from "~/shared/components/chart/ChartNote.vue";
 import SiteChart from "~/shared/components/chart/SiteChart.vue";
-import ChartLink from "~/shared/components/ChartLink.vue";
 import SiteDialog from "~/shared/components/logbook/SiteDialog.vue";
 
 const LIST_LENGTH = 6;
@@ -34,7 +33,7 @@ function draftOf(site) {
 
 export default {
   name: "SitesView",
-  components: { TideLine, ChartNote, SiteChart, ChartLink, SiteDialog },
+  components: { TideLine, ChartNote, SiteChart, SiteDialog },
   props: {
     dives: { type: Array, required: true },
     savedSites: { type: Array, required: true },
@@ -229,49 +228,66 @@ export default {
   <section class="page">
     <tide-line />
     <chart-note :status="status" :error="error" />
-    <div v-if="!loaded && loadError" class="note bad" role="alert">
-      <p>{{ $tx(loadError) }}</p>
-      <button type="button" class="link" @click="$emit('retry')">{{ $tx("Try again") }}</button>
-    </div>
+    <UAlert
+      v-if="!loaded && loadError"
+      class="note"
+      color="error"
+      variant="subtle"
+      icon="i-lucide-circle-alert"
+      role="alert"
+      :title="$tx(loadError)"
+      :actions="[{ label: $tx('Try again'), color: 'error', variant: 'outline', onClick: () => $emit('retry') }]"
+    />
     <div class="cols fill sites-layout">
       <site-chart class="main" :sites="sites" :selected-key="selectedKey" :draft="chartDraft" @select="pick" @move="place" />
       <aside class="side pad stack sites-side">
         <div class="row between">
           <h1 class="h1">{{ $tx("Sites") }}</h1>
-          <button type="button" class="btn line" :disabled="!loaded" @click="adding = true">{{ $tx("Add a site") }}</button>
+          <UButton color="neutral" variant="outline" :disabled="!loaded" @click="adding = true" icon="i-lucide-plus"
+            >{{ $tx("Add a site") }}
+          </UButton>
         </div>
 
         <p v-if="!selected" class="big">{{ $tx("No sites yet. Add one, or name the site when you log a dive.") }}</p>
-        <form v-else class="stack" @submit.prevent="save">
+        <form v-else class="stack card site-card" @submit.prevent="save">
           <div class="row between site-name">
             <h2 class="h2 site act wrap-anywhere-text">{{ selected.name || $tx("No site") }}</h2>
-            <button v-if="loaded && selected.saved && !renaming" type="button" class="link" @click="renaming = true">
+            <UButton
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              v-if="loaded && selected.saved && !renaming"
+              @click="renaming = true"
+              icon="i-lucide-pencil"
+            >
               {{ $tx("Rename") }}
-            </button>
+            </UButton>
           </div>
           <p>
             {{ summary }}
-            <chart-link v-if="!selected.name && selected.lastId" class="link inline" :to="divePath(selected.lastId)">{{
+            <UButton variant="link" class="p-0 align-baseline" v-if="!selected.name && selected.lastId" :to="divePath(selected.lastId)">{{
               $tx("Open the dive")
-            }}</chart-link>
-            <button v-else-if="selected.count" type="button" class="link inline" @click="$emit('show-dives', selected.name)">
+            }}</UButton>
+            <UButton variant="link" class="p-0 align-baseline" v-else-if="selected.count" @click="$emit('show-dives', selected.name)">
               {{ $tx("Show them") }}
-            </button>
+            </UButton>
           </p>
           <template v-if="selected.name && loaded">
-            <label v-if="renaming" class="field">{{ $tx("Site name") }}<input v-model="draft.name" /></label>
+            <UFormField v-if="renaming" :label="$tx('Site name')"><UInput v-model="draft.name" /></UFormField>
             <div class="form pair">
-              <label class="field">{{ $tx("Location") }}<input v-model="draft.location" /></label>
-              <label class="field">{{ $tx("Country") }}<input v-model="draft.country" /></label>
-              <label class="field">{{ $tx("Latitude") }}<input v-model="draft.latitude" inputmode="decimal" /></label>
-              <label class="field">{{ $tx("Longitude") }}<input v-model="draft.longitude" inputmode="decimal" /></label>
+              <UFormField :label="$tx('Location')"><UInput v-model="draft.location" /></UFormField>
+              <UFormField :label="$tx('Country')"><UInput v-model="draft.country" /></UFormField>
+              <UFormField :label="$tx('Latitude')"><UInput v-model="draft.latitude" inputmode="decimal" /></UFormField>
+              <UFormField :label="$tx('Longitude')"><UInput v-model="draft.longitude" inputmode="decimal" /></UFormField>
             </div>
             <div class="row site-actions">
-              <button class="btn" type="submit" :disabled="saving">{{ saving ? $tx("Saving…") : $tx("Save site") }}</button>
-              <button type="button" class="link" :disabled="searching" @click="find">
+              <UButton type="submit" :loading="saving">{{ saving ? $tx("Saving…") : $tx("Save site") }}</UButton>
+              <UButton color="neutral" variant="outline" :loading="searching" @click="find" icon="i-lucide-search">
                 {{ searching ? $tx("Searching…") : $tx("Find by location") }}
-              </button>
-              <button v-if="selected.saved" type="button" class="link" :disabled="saving" @click="remove">{{ $tx("Remove") }}</button>
+              </UButton>
+              <UButton color="error" variant="ghost" v-if="selected.saved" :disabled="saving" @click="remove" icon="i-lucide-trash-2"
+                >{{ $tx("Remove") }}
+              </UButton>
             </div>
             <p class="soft small">
               {{
@@ -284,28 +300,40 @@ export default {
         </form>
 
         <template v-if="sites.length">
-          <label class="field">
-            {{ $tx("Find a saved site") }}
-            <input v-model="query" type="search" :placeholder="$tx('Name, location or country')" />
-          </label>
-          <ul class="list">
+          <UFormField :label="$tx('Find a saved site')"
+            ><UInput v-model="query" type="search" icon="i-lucide-search" :placeholder="$tx('Name, location or country')"
+          /></UFormField>
+          <ul class="site-list">
             <li v-for="site in listed" :key="site.key">
-              <button type="button" class="site-line" @click="pick(site.key)">
+              <UButton
+                block
+                color="neutral"
+                :variant="site.key === selectedKey ? 'soft' : 'ghost'"
+                class="site-line"
+                :aria-current="site.key === selectedKey ? 'true' : undefined"
+                @click="pick(site.key)"
+              >
                 <span class="site big" :class="{ act: site.key === selectedKey }">{{ site.name || $tx("No site") }}</span>
-                <span :class="site.coordinates ? 'soft' : 'warn'">
+                <UBadge :color="site.coordinates ? 'neutral' : 'warning'" variant="soft">
                   {{
                     site.coordinates
                       ? $tn(site.count, "{count} dive", "{count} dives")
                       : $tn(site.count, "{count} dive, not on the chart yet", "{count} dives, not on the chart yet")
                   }}
-                </span>
-              </button>
+                </UBadge>
+              </UButton>
             </li>
           </ul>
           <p v-if="query && !matches.length" class="soft">{{ $tx("No site matches that.") }}</p>
-          <button v-if="!query && !showAll && matches.length > listed.length" type="button" class="link" @click="showAll = true">
+          <UButton
+            v-if="!query && !showAll && matches.length > listed.length"
+            color="neutral"
+            variant="ghost"
+            class="self-start"
+            @click="showAll = true"
+          >
             {{ $tx("Show all {count} sites", { count: sites.length }) }}
-          </button>
+          </UButton>
         </template>
       </aside>
     </div>
@@ -317,6 +345,22 @@ export default {
 <style>
 .sites-side {
   flex-basis: 420px;
+  border-left: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.site-card {
+  gap: 16px;
+}
+
+.site-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.app .danger-text {
+  color: var(--warn);
 }
 
 .sites-layout {
@@ -332,35 +376,31 @@ export default {
 }
 
 .site-actions {
-  gap: 4px 20px;
+  gap: 8px;
 }
 
 .site-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   justify-content: space-between;
-  gap: 0 24px;
-  width: 100%;
-  min-height: 28px;
-  padding: 0;
-  border: 0;
-  background: none;
+  min-height: 44px;
   text-align: left;
+}
+
+.site-line .big {
+  font-size: 18px;
 }
 
 .site-line .site {
   overflow-wrap: anywhere;
 }
 
-.site-line:hover .site {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
 @media (max-width: 700px) {
   .sites-layout {
     display: block;
+  }
+
+  .sites-side {
+    border-top: 1px solid var(--line);
+    border-left: 0;
   }
 
   .sites-layout > .site-chart {

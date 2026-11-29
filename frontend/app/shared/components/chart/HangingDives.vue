@@ -36,7 +36,7 @@ export default {
     },
     height() {
       if (this.isPhone) return Math.max(220, 20 + this.shown.length * PHONE_ROW);
-      return this.plumb ? 330 : 352;
+      return 300;
     },
     floor() {
       return chartFloor(this.shown.map(maxDepthOf), this.isPhone ? 35 : 39);
@@ -154,6 +154,7 @@ export default {
         @keydown.enter.prevent="$emit('open', mark.id)"
         @keydown.space.prevent="$emit('open', mark.id)"
       >
+        <title>{{ mark.summary }}</title>
         <rect :x="mark.hit.x" :y="mark.hit.y" :width="mark.hit.width" :height="mark.hit.height" fill="transparent" />
         <path v-if="mark.path" class="profile" :class="{ now: mark.latest }" :d="mark.path" />
         <template v-else>

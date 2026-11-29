@@ -58,14 +58,14 @@ export default {
     @close="$emit('close')"
   >
     <form class="stack" @submit.prevent="submit">
-      <label class="field">{{ $tx("Current password") }}<input v-model="current" type="password" autocomplete="current-password" /></label>
-      <label class="field">{{ $tx("New password") }}<input v-model="next" type="password" autocomplete="new-password" /></label>
-      <label class="field"
-        >{{ $tx("New password, again") }}<input v-model="confirmation" type="password" autocomplete="new-password"
-      /></label>
+      <UFormField :label="$tx('Current password')"><UInput v-model="current" type="password" autocomplete="current-password" /></UFormField>
+      <UFormField :label="$tx('New password')"><UInput v-model="next" type="password" autocomplete="new-password" /></UFormField>
+      <UFormField :label="$tx('New password, again')"
+        ><UInput v-model="confirmation" type="password" autocomplete="new-password"
+      /></UFormField>
       <chart-note :status="status" :error="error" />
       <div class="row">
-        <button class="btn" type="submit" :disabled="saving">{{ saving ? $tx("Saving…") : $tx("Change password") }}</button>
+        <UButton type="submit" :disabled="saving">{{ saving ? $tx("Saving…") : $tx("Change password") }}</UButton>
       </div>
     </form>
   </chart-dialog>

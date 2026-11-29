@@ -101,8 +101,20 @@ function useAuth() {
     isSignedIn: computed(() => Boolean(state.token && state.user)),
     sessionId: computed(() => state.sessionId),
     signOut: async () => {
+      const token = state.token;
       window.localStorage.removeItem(TOKEN_STORAGE_KEY);
       applySession(null, null);
+      if (!token) return;
+      // Revoke the session on the server too, so a copy of the token stops working.
+      try {
+        await fetch(API_ENDPOINTS.authLogout, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+          credentials: "omit"
+        });
+      } catch {
+        // Signing out locally still succeeded; the token expires on its own.
+      }
     }
   };
 }

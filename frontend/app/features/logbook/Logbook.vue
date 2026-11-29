@@ -4,9 +4,9 @@ import { bar, dayMonth, dayMonthTime, degrees, formatNumber, metres, minutes, sh
 import { barUsed, logbookTotals, maxDepthOf, recorderOf, siteOf, waterTemperature } from "~/shared/utils/logbook.js";
 import { PATHS, divePath } from "~/routing/routes.js";
 import TideLine from "~/shared/components/chart/TideLine.vue";
+import DepthWater from "~/shared/components/chart/DepthWater.vue";
 import ChartNote from "~/shared/components/chart/ChartNote.vue";
 import HangingDives from "~/shared/components/chart/HangingDives.vue";
-import ChartLink from "~/shared/components/ChartLink.vue";
 import FilterMenu from "./FilterMenu.vue";
 
 const OPTIONAL_COLUMNS = [
@@ -16,11 +16,25 @@ const OPTIONAL_COLUMNS = [
   { key: "weight_description", label: "Weights" }
 ];
 const NUMERIC_FIRST = ["number", "date", "depth", "time", "water", "used"];
+// Columns a diver can hide; the rest always show. Less used ones start hidden to keep the table to one screen.
+const HIDEABLE = ["number", "buddy", "guide", "water", "used", "recorder"];
+const HIDDEN_BY_DEFAULT = ["guide", "recorder"];
+const COLUMN_STORAGE_KEY = "divevault.logbookHiddenColumns";
+
+function storedHiddenColumns() {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(COLUMN_STORAGE_KEY));
+    if (Array.isArray(stored)) return stored.filter((key) => HIDEABLE.includes(key));
+  } catch {
+    // Private windows and blocked storage fall back to the defaults.
+  }
+  return [...HIDDEN_BY_DEFAULT];
+}
 const NEXT_PAGE_LABEL = { date: ["Newer dives", "Older dives"], other: ["Previous", "Next"] };
 
 export default {
   name: "LogbookView",
-  components: { TideLine, ChartNote, HangingDives, ChartLink, FilterMenu },
+  components: { TideLine, DepthWater, ChartNote, HangingDives, FilterMenu },
   props: {
     dives: { type: Array, required: true },
     waitingCount: { type: Number, default: 0 },
@@ -41,7 +55,8 @@ export default {
       guideFilters: [],
       page: 0,
       pageSize: 10,
-      pageSizes: [5, 10, 20, 50]
+      pageSizes: [5, 10, 20, 50],
+      hiddenColumns: storedHiddenColumns()
     };
   },
   computed: {
@@ -61,20 +76,8 @@ export default {
       }
       return this.$tx("{count} dives, {hours} hours underwater", { count: formatNumber(count), hours: formatNumber(this.hours) });
     },
-    // Translated whole, so each language puts the site where its grammar wants it; the site is set in italic.
-    deepestWords() {
-      const mark = "\u0001";
-      const depth = metres(this.totals.deepest);
-      if (!this.totals.deepestSite) return [this.$tx("Deepest {depth}.", { depth }), ""];
-      return this.$tx("Deepest {depth} at {site}.", { depth, site: mark }).split(mark);
-    },
     shortHeadline() {
       return this.$tn(this.totals.count, "{count} dive", "{count} dives");
-    },
-    shortSummary() {
-      const underwater =
-        this.totals.seconds < 5400 ? minutes(this.totals.seconds) : this.$tx("{hours} hours", { hours: formatNumber(this.hours) });
-      return this.$tx("{underwater}, deepest {depth}", { underwater, depth: metres(this.totals.deepest) });
     },
     rows() {
       const numbers = buildDiveSequenceMap(this.dives);
@@ -150,6 +153,70 @@ export default {
         { key: "recorder", label: "Recorded by" }
       ];
     },
+    visibleColumns() {
+      return this.columns.filter((column) => !this.hiddenColumns.includes(column.key));
+    },
+    hideableColumns() {
+      return this.columns.filter((column) => HIDEABLE.includes(column.key));
+    },
+    columnItems() {
+      return [
+        { type: "label", label: this.$tx("Columns") },
+        ...this.hideableColumns.map((column) => ({
+          type: "checkbox",
+          label: this.$tx(column.label),
+          checked: this.shows(column.key),
+          onUpdateChecked: () => this.toggleColumn(column.key),
+          onSelect: (event) => event.preventDefault()
+        }))
+      ];
+    },
+    tableColumns() {
+      const numeric = { th: "text-right", td: "text-right" };
+      return [
+        ...this.visibleColumns.map((column) => ({
+          id: column.key,
+          header: this.$tx(column.label),
+          meta: {
+            column,
+            sortable: true,
+            class: column.numeric ? numeric : column.key === "number" || column.key === "recorder" ? { td: "text-muted" } : {}
+          }
+        })),
+        ...this.optionalColumns.map((column) => ({
+          id: column.key,
+          header: this.$tx(column.label),
+          meta: { column, free: true, class: { td: "max-w-56 truncate" } }
+        }))
+      ];
+    },
+    plainColumns() {
+      return this.tableColumns.filter((column) => column.id !== "site");
+    },
+    tableMeta() {
+      const latest = this.currentPage === 0 && this.sortKey === "date" && this.descending ? this.shown[0]?.id : null;
+      return { class: { tr: (row) => (row.original.id === latest ? "is-latest" : "") } };
+    },
+    tiles() {
+      const tiles = [];
+      if (this.totals.deepest !== null) {
+        tiles.push({
+          key: "deepest",
+          icon: "i-lucide-arrow-down-to-line",
+          label: "deepest",
+          value: metres(this.totals.deepest),
+          site: this.totals.deepestSite
+        });
+      }
+      tiles.push({
+        key: "underwater",
+        icon: "i-lucide-timer",
+        label: "underwater",
+        value: this.totals.seconds < 5400 ? minutes(this.totals.seconds) : this.$tx("{hours} hours", { hours: formatNumber(this.hours) })
+      });
+      if (this.totals.bar) tiles.push({ key: "breathed", icon: "i-lucide-wind", label: "breathed", value: bar(this.totals.bar) });
+      return tiles;
+    },
     optionalColumns() {
       return OPTIONAL_COLUMNS.filter((column) => this.displayFields.includes(column.key));
     },
@@ -178,6 +245,13 @@ export default {
     },
     pageSize() {
       this.page = 0;
+    },
+    hiddenColumns(value) {
+      try {
+        window.localStorage.setItem(COLUMN_STORAGE_KEY, JSON.stringify(value));
+      } catch {
+        // The choice still holds for this visit.
+      }
     }
   },
   methods: {
@@ -211,11 +285,35 @@ export default {
         left.localeCompare(right, undefined, { sensitivity: "base", numeric: true })
       );
     },
+    cellText(key, row) {
+      switch (key) {
+        case "date":
+          return dayMonthTime(row.startedAt);
+        case "depth":
+          return metres(row.depth);
+        case "time":
+          return minutes(row.seconds);
+        case "water":
+          return degrees(row.water);
+        case "used":
+          return bar(row.used);
+        case "recorder":
+          return row.recorder || this.$tx("By hand");
+        default:
+          return key in row ? row[key] : row.draft[key];
+      }
+    },
+    shows(key) {
+      return !this.hiddenColumns.includes(key);
+    },
+    toggleColumn(key) {
+      this.hiddenColumns = this.shows(key) ? [...this.hiddenColumns, key] : this.hiddenColumns.filter((entry) => entry !== key);
+    },
     open(id) {
       this.$router.push(divePath(id));
     },
     openRow(event, id) {
-      if (event.target.closest("a") || window.getSelection()?.toString()) return;
+      if (event.target.closest?.("a") || window.getSelection()?.toString()) return;
       this.open(id);
     }
   }
@@ -229,38 +327,41 @@ export default {
         <h1 class="h1">{{ $tx("Your logbook starts at the surface") }}</h1>
         <p class="soft big">{{ $tx("Log a dive by hand, or bring dives from your computer.") }}</p>
       </div>
-      <chart-link v-if="waitingCount" class="link big" :to="paths.imports">
+      <UButton v-if="waitingCount" color="neutral" variant="outline" trailing-icon="i-lucide-arrow-right" :to="paths.imports">
         {{ $tn(waitingCount, "Finish {count} imported dive", "Finish {count} imported dives") }}
-      </chart-link>
+      </UButton>
     </div>
     <div v-else class="topside logbook-head">
       <div>
         <h1 class="h1">
           <span class="desk-only">{{ headline }}</span><span class="phone-only">{{ shortHeadline }}</span>
         </h1>
-        <p class="soft big desk-only">
-          <template v-if="totals.deepest !== null">
-            {{ deepestWords[0] }}<span class="site">{{ totals.deepestSite }}</span
-            >{{ deepestWords[1] }}
-          </template>
-          <template v-if="totals.bar">{{ ` ${$tx("{pressure} breathed.", { pressure: bar(totals.bar) })}` }}</template>
-        </p>
-        <p class="soft phone-only">{{ shortSummary }}</p>
       </div>
-      <chart-link v-if="waitingCount" class="link big desk-only" :to="paths.imports">
-        {{ $tn(waitingCount, "Finish {count} imported dive", "Finish {count} imported dives") }}
-      </chart-link>
+      <div class="tiles logbook-tiles">
+        <div v-for="tile in tiles" :key="tile.key" class="tile">
+          <span class="tile-label"><UIcon :name="tile.icon" class="nav-icon" aria-hidden="true" />{{ $tx(tile.label) }}</span>
+          <strong class="tile-value">{{ tile.value }}</strong>
+          <span v-if="tile.site" class="tile-sub site">{{ tile.site }}</span>
+        </div>
+        <ULink raw v-if="waitingCount" class="tile tile-waiting" :to="paths.imports">
+          <span class="tile-label"><UIcon name="i-lucide-inbox" class="nav-icon" aria-hidden="true" />{{ $tx("Imports") }}</span>
+          <strong class="tile-value">{{ waitingCount }}</strong>
+          <span class="tile-sub act">{{ $tn(waitingCount, "Finish {count} imported dive", "Finish {count} imported dives") }}</span>
+        </ULink>
+      </div>
     </div>
     <tide-line />
     <chart-note :status="status" :error="error" />
 
     <template v-if="!dives.length">
-      <div class="shoal pad row empty-band">
-        <chart-link class="btn" :to="paths.create">{{ $tx("Log your first dive") }}</chart-link>
-        <chart-link class="btn line" :to="paths.importFile">{{ $tx("Import a file") }}</chart-link>
-      </div>
-      <div class="mid empty-band"></div>
-      <div class="shelf empty-band"></div>
+      <depth-water class="empty-water">
+        <div class="row">
+          <UButton size="lg" icon="i-lucide-plus" :to="paths.create">{{ $tx("Log your first dive") }}</UButton>
+          <UButton size="lg" color="neutral" variant="outline" icon="i-lucide-upload" :to="paths.importFile">{{
+            $tx("Import a file")
+          }}</UButton>
+        </div>
+      </depth-water>
     </template>
     <template v-else>
       <hanging-dives :dives="dives" @open="open" />
@@ -268,75 +369,81 @@ export default {
       <div class="pad stack every-dive">
         <div class="row end logbook-tools">
           <h2 class="h2 grow">{{ $tx("Every dive") }}</h2>
-          <label class="field logbook-search">
-            {{ $tx("Search") }}
-            <input
+          <UFormField class="logbook-search" :label="$tx('Search')"
+            ><UInput
               type="search"
-              :value="search"
+              :model-value="search"
               :placeholder="$tx('Site, buddy or guide')"
-              @input="$emit('update:search', $event.target.value)"
-            />
-          </label>
+              @update:model-value="$emit('update:search', $event)"
+          /></UFormField>
           <filter-menu v-model="siteFilters" :label="$tx('Site')" :all="$tx('All sites')" :options="siteOptions" />
           <filter-menu v-model="buddyFilters" :label="$tx('Buddy')" :all="$tx('All buddies')" :options="buddyOptions" />
           <filter-menu v-model="guideFilters" :label="$tx('Guide')" :all="$tx('All guides')" :options="guideOptions" />
-          <label class="field phone-only">
-            {{ $tx("Sort by") }}
-            <select :value="sortKey" @change="sortBy($event.target.value)">
-              <option v-for="column in columns" :key="column.key" :value="column.key">{{ $tx(column.label) }}</option>
-            </select>
-          </label>
-          <button type="button" class="link phone-only" @click="sortBy(sortKey)">
+          <UDropdownMenu :items="columnItems" :content="{ align: 'end' }">
+            <UButton
+              color="neutral"
+              variant="outline"
+              size="lg"
+              icon="i-lucide-columns-3"
+              trailing-icon="i-lucide-chevron-down"
+              class="desk-only"
+            >
+              {{ $tx("Columns") }}
+            </UButton>
+          </UDropdownMenu>
+          <UFormField :label="$tx('Sort by')" class="phone-only">
+            <USelect
+              :model-value="sortKey"
+              :items="columns.map((column) => ({ value: column.key, label: $tx(column.label) }))"
+              @update:model-value="sortBy"
+            />
+          </UFormField>
+          <UButton
+            class="phone-only"
+            color="neutral"
+            variant="ghost"
+            :icon="descending ? 'i-lucide-arrow-down-wide-narrow' : 'i-lucide-arrow-up-narrow-wide'"
+            @click="sortBy(sortKey)"
+          >
             {{ descending ? $tx("Highest or newest first") : $tx("Lowest or oldest first") }}
-          </button>
+          </UButton>
         </div>
 
         <p v-if="!filtered.length" class="big">{{ $tx("No dives match. Clear the search or a filter to see more.") }}</p>
         <template v-else>
-          <div class="scroll desk-only">
-            <table class="log">
-              <thead>
-                <tr>
-                  <th
-                    v-for="column in columns"
-                    :key="column.key"
-                    :class="{ n: column.numeric }"
-                    :aria-sort="sortKey === column.key ? (descending ? 'descending' : 'ascending') : undefined"
-                  >
-                    <button type="button" @click="sortBy(column.key)">{{ heading(column) }}</button>
-                  </th>
-                  <th v-for="column in optionalColumns" :key="column.key">{{ $tx(column.label) }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="(row, index) in shown"
-                  :key="row.id"
-                  class="open"
-                  :class="{ sel: index === 0 && currentPage === 0 && sortKey === 'date' && descending }"
-                  @click="openRow($event, row.id)"
-                >
-                  <td>{{ row.number }}</td>
-                  <td>{{ dayMonthTime(row.startedAt) }}</td>
-                  <td class="site">
-                    <chart-link :to="divePath(row.id)">{{ row.site || $tx("No site") }}</chart-link>
-                  </td>
-                  <td>{{ row.buddy }}</td>
-                  <td>{{ row.guide }}</td>
-                  <td class="n">{{ metres(row.depth) }}</td>
-                  <td class="n">{{ minutes(row.seconds) }}</td>
-                  <td class="n">{{ degrees(row.water) }}</td>
-                  <td class="n">{{ bar(row.used) }}</td>
-                  <td>{{ row.recorder || $tx("By hand") }}</td>
-                  <td v-for="column in optionalColumns" :key="column.key" class="free">{{ row.draft[column.key] }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <UTable
+            class="log-table card flush desk-only"
+            :data="shown"
+            :columns="tableColumns"
+            :meta="tableMeta"
+            :on-select="(event, row) => openRow(event, row.original.id)"
+          >
+            <template v-for="column in tableColumns" :key="`${column.id}-header`" #[`${column.id}-header`]>
+              <UButton
+                v-if="column.meta.sortable"
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                class="sort-button -mx-2"
+                :class="{ sorted: sortKey === column.id }"
+                :trailing-icon="sortKey === column.id ? (descending ? 'i-lucide-arrow-down' : 'i-lucide-arrow-up') : undefined"
+                @click="sortBy(column.id)"
+              >
+                {{ heading(column.meta.column) }}
+              </UButton>
+              <span v-else>{{ $tx(column.meta.column.label) }}</span>
+            </template>
+            <template #site-cell="{ row }">
+              <ULink raw class="site table-site" :to="divePath(row.original.id)">{{ row.original.site || $tx("No site") }}</ULink>
+            </template>
+            <template v-for="column in plainColumns" :key="`${column.id}-cell`" #[`${column.id}-cell`]="{ row }">
+              <span :title="column.meta.free ? cellText(column.id, row.original) : undefined">{{ cellText(column.id, row.original) }}</span>
+            </template>
+          </UTable>
 
-          <ul class="list phone-only dive-lines">
+          <ul class="list card phone-only dive-lines">
             <li v-for="row in shown" :key="row.id">
-              <chart-link class="dive-line" :to="divePath(row.id)">
+              <ULink raw class="dive-line" :to="divePath(row.id)">
                 <span class="site big">{{ row.site || $tx("No site") }}</span>
                 <span>{{ metres(row.depth) }}, {{ minutes(row.seconds) }}</span>
                 <span class="soft"
@@ -345,23 +452,36 @@ export default {
                 <span v-for="column in optionalColumns" v-show="row.draft[column.key]" :key="column.key" class="soft extra">
                   {{ $tx(column.label) }}: {{ row.draft[column.key] }}
                 </span>
-              </chart-link>
+              </ULink>
             </li>
           </ul>
 
-          <div class="row between">
+          <div class="row between pager">
             <span class="soft">{{ range }}</span>
-            <div class="row">
-              <label class="rows-per-page soft">
-                {{ $tx("Dives per page") }}
-                <select v-model.number="pageSize">
-                  <option v-for="size in pageSizes" :key="size" :value="size">{{ size }}</option>
-                </select>
-              </label>
-              <button v-if="currentPage > 0" type="button" class="link" @click="page = currentPage - 1">{{ $tx(pagerLabels.back) }}</button>
-              <button v-if="currentPage < pageCount - 1" type="button" class="link" @click="page = currentPage + 1">
+            <div class="row pager-controls">
+              <UFormField :label="$tx('Dives per page')" orientation="horizontal" class="rows-per-page">
+                <USelect v-model="pageSize" size="sm" :items="pageSizes" class="w-20" />
+              </UFormField>
+              <UButton
+                v-if="currentPage > 0"
+                color="neutral"
+                variant="outline"
+                size="sm"
+                icon="i-lucide-chevron-left"
+                @click="page = currentPage - 1"
+              >
+                {{ $tx(pagerLabels.back) }}
+              </UButton>
+              <UButton
+                v-if="currentPage < pageCount - 1"
+                color="neutral"
+                variant="outline"
+                size="sm"
+                trailing-icon="i-lucide-chevron-right"
+                @click="page = currentPage + 1"
+              >
                 {{ $tx(pagerLabels.forward) }}
-              </button>
+              </UButton>
             </div>
           </div>
         </template>
@@ -372,9 +492,23 @@ export default {
 
 <style>
 .logbook-head {
-  align-items: center;
-  padding-top: 16px;
-  padding-bottom: 10px;
+  align-items: end;
+  padding-top: 22px;
+  padding-bottom: 16px;
+}
+
+.logbook-tiles {
+  flex: 1 1 560px;
+  max-width: 760px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+.tile-waiting .tile-value {
+  color: var(--top-warn);
+}
+
+.pager-controls {
+  gap: 8px 12px;
 }
 
 .every-dive {
@@ -386,30 +520,47 @@ export default {
 }
 
 .logbook-tools .filter {
-  width: 150px;
+  width: 160px;
 }
 
 .rows-per-page {
-  display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.rows-per-page select {
-  min-height: 44px;
-  padding: 0 6px;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
+.log-table tbody tr {
+  cursor: pointer;
+}
+
+.log-table tbody tr:hover td {
+  background: var(--hover);
+}
+
+.log-table tr.is-latest td {
+  background: var(--act-soft);
+}
+
+.log-table tr.is-latest td:first-child {
+  box-shadow: inset 3px 0 var(--act);
+}
+
+.table-site {
+  font-size: 18px;
   font-weight: 700;
 }
 
-.empty-band {
-  min-height: 110px;
+.sort-button.sorted {
+  color: var(--ink);
+}
+
+.empty-water {
+  flex: 1 0 300px;
 }
 
 .dive-lines {
   flex-direction: column;
+  padding-top: 4px;
+  padding-bottom: 4px;
 }
 
 .dive-line {

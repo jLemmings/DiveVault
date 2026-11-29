@@ -67,38 +67,37 @@ export default {
   <chart-dialog :title="item ? $tx('Edit gear') : $tx('Add gear')" :busy="saving" @close="$emit('close')">
     <form class="stack" @submit.prevent="submit">
       <div class="form">
-        <label class="field">{{ $tx("Name") }}<input v-model="draft.name" /></label>
-        <label class="field">{{ $tx("Kind") }}<input v-model="draft.category" /></label>
-        <label class="field">{{ $tx("Brand") }}<input v-model="draft.brand" /></label>
-        <label class="field">{{ $tx("Model") }}<input v-model="draft.model" /></label>
-        <label class="field">{{ $tx("Serial") }}<input v-model="draft.serial" /></label>
-        <label class="field">
-          {{ $tx("Drawn as") }}
-          <select v-model="draft.icon">
-            <option v-for="option in drawings" :key="option.icon" :value="option.icon">{{ $tx(option.label) }}</option>
-          </select>
-        </label>
+        <UFormField :label="$tx('Name')"><UInput v-model="draft.name" /></UFormField>
+        <UFormField :label="$tx('Kind')"><UInput v-model="draft.category" /></UFormField>
+        <UFormField :label="$tx('Brand')"><UInput v-model="draft.brand" /></UFormField>
+        <UFormField :label="$tx('Model')"><UInput v-model="draft.model" /></UFormField>
+        <UFormField :label="$tx('Serial')"><UInput v-model="draft.serial" /></UFormField>
+        <UFormField :label="$tx('Drawn as')">
+          <USelect v-model="draft.icon" :items="drawings.map((option) => ({ label: $tx(option.label), value: option.icon }))" />
+        </UFormField>
       </div>
       <h3 class="h3">{{ $tx("Service") }}</h3>
-      <label class="check"><input v-model="draft.track_service" type="checkbox" />{{ $tx("Track its service") }}</label>
+      <UCheckbox v-model="draft.track_service" :label="$tx('Track its service')" />
       <div v-if="draft.track_service" class="form">
-        <label class="field">{{ $tx("Last service") }}<input v-model="draft.last_service_date" type="date" /></label>
-        <label class="field">{{ $tx("Next service, if booked") }}<input v-model="draft.next_service_due" type="date" /></label>
-        <label class="field">{{ $tx("Every, months") }}<input v-model="draft.service_interval_months" inputmode="numeric" /></label>
-        <label class="field">{{ $tx("Every, dives") }}<input v-model="draft.max_dives_before_service" inputmode="numeric" /></label>
+        <UFormField :label="$tx('Last service')"><UInput v-model="draft.last_service_date" type="date" /></UFormField>
+        <UFormField :label="$tx('Next service, if booked')"><UInput v-model="draft.next_service_due" type="date" /></UFormField>
+        <UFormField :label="$tx('Every, months')"><UInput v-model="draft.service_interval_months" inputmode="numeric" /></UFormField>
+        <UFormField :label="$tx('Every, dives')"><UInput v-model="draft.max_dives_before_service" inputmode="numeric" /></UFormField>
       </div>
       <h3 class="h3">{{ $tx("Where it came from") }}</h3>
       <div class="form">
-        <label class="field">{{ $tx("Bought from") }}<input v-model="draft.vendor" /></label>
-        <label class="field">{{ $tx("Year bought") }}<input v-model="draft.year_bought" inputmode="numeric" /></label>
-        <label class="field">{{ $tx("Warranty") }}<input v-model="draft.warranty" /></label>
-        <label class="field">{{ $tx("Tag") }}<input v-model="draft.service_tag" /></label>
+        <UFormField :label="$tx('Bought from')"><UInput v-model="draft.vendor" /></UFormField>
+        <UFormField :label="$tx('Year bought')"><UInput v-model="draft.year_bought" inputmode="numeric" /></UFormField>
+        <UFormField :label="$tx('Warranty')"><UInput v-model="draft.warranty" /></UFormField>
+        <UFormField :label="$tx('Tag')"><UInput v-model="draft.service_tag" /></UFormField>
       </div>
-      <label class="check"><input v-model="draft.is_default" type="checkbox" />{{ $tx("On every dive, as part of my usual kit") }}</label>
+      <UCheckbox v-model="draft.is_default" :label="$tx('On every dive, as part of my usual kit')" />
       <chart-note :error="error" />
       <div class="row">
-        <button class="btn" type="submit" :disabled="saving">{{ saving ? $tx("Saving…") : $tx("Save gear") }}</button>
-        <button v-if="item" type="button" class="link" :disabled="saving" @click="$emit('remove', item)">{{ $tx("Remove") }}</button>
+        <UButton type="submit" :loading="saving">{{ saving ? $tx("Saving…") : $tx("Save gear") }}</UButton>
+        <UButton v-if="item" color="error" variant="ghost" icon="i-lucide-trash-2" :disabled="saving" @click="$emit('remove', item)">
+          {{ $tx("Remove") }}
+        </UButton>
       </div>
     </form>
   </chart-dialog>

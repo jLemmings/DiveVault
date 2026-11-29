@@ -22,7 +22,7 @@ import {
 import { createManualDiveDraft } from "~/shared/utils/dive-drafts.js";
 import BrandMark from "~/shared/components/chart/BrandMark.vue";
 import TideLine from "~/shared/components/chart/TideLine.vue";
-import ChartLink from "~/shared/components/ChartLink.vue";
+import DepthWater from "~/shared/components/chart/DepthWater.vue";
 import PasswordDialog from "~/features/app/PasswordDialog.vue";
 
 const LogbookView = defineAsyncComponent(() => import("~/features/logbook/Logbook.vue"));
@@ -78,7 +78,7 @@ export default {
   components: {
     BrandMark,
     TideLine,
-    ChartLink,
+    DepthWater,
     PasswordDialog,
     LogbookView,
     DiveDetailView,
@@ -140,6 +140,25 @@ export default {
     currentUserName() {
       const signedUpAs = [this.authUser?.firstName, this.authUser?.lastName].filter(Boolean).join(" ").trim();
       return this.profile.name || signedUpAs || this.currentUserEmail || this.$tx("Diver");
+    },
+    navMenu() {
+      return this.navItems.map((item) => ({
+        label: this.$tx(item.label),
+        icon: item.icon,
+        to: item.path,
+        active: this.activeNavId === item.id,
+        badge:
+          item.id === "imports" && this.waitingDives.length
+            ? { label: String(this.waitingDives.length), color: "error", variant: "solid" }
+            : undefined
+      }));
+    },
+    initials() {
+      const words = this.currentUserName
+        .replace(/@.*/, "")
+        .split(/[\s._-]+/)
+        .filter(Boolean);
+      return (words.length > 1 ? words[0][0] + words[words.length - 1][0] : (words[0] || "?").slice(0, 2)).toUpperCase();
     },
     canManageUsers() {
       return Boolean(this.authUser?.isOwner);
@@ -214,6 +233,9 @@ export default {
     },
     setThemePreference(themePreference) {
       setThemePreference(this, themePreference);
+    },
+    toggleTheme() {
+      this.setThemePreference(this.resolvedTheme === "dark" ? "light" : "dark");
     },
     syncSystemTheme() {
       syncSystemTheme(this);
@@ -292,15 +314,33 @@ export default {
   <login-view v-else-if="!isAuthenticated" :current-locale="i18nLocale" :set-locale="setLocale" />
   <div v-else class="app" :class="{ 'has-tabs': view !== 'create' }">
     <header class="land" :class="{ 'desk-only': ownPhoneHeader }">
-      <chart-link class="brand" :to="paths.logbook"><brand-mark />DiveVault</chart-link>
-      <nav :aria-label="$tx('Main')">
-        <chart-link v-for="item in navItems" :key="item.id" :to="item.path" :aria-current="activeNavId === item.id ? 'page' : undefined">
-          {{ $tx(item.label) }}
-          <span v-if="item.id === 'imports' && waitingDives.length" class="count">{{ waitingDives.length }}</span>
-        </chart-link>
-      </nav>
-      <chart-link v-if="view !== 'create'" class="btn" :to="paths.create">{{ $tx("Log a dive") }}</chart-link>
-      <chart-link class="who" :to="paths.diver" :aria-current="inAccount ? 'page' : undefined">{{ currentUserName }}</chart-link>
+      <ULink raw class="brand" :to="paths.logbook"><brand-mark />DiveVault</ULink>
+      <UNavigationMenu :items="navMenu" :aria-label="$tx('Main')" class="mast-nav" color="neutral" highlight :ui="{ link: 'mast-link' }" />
+      <div class="mast-tools">
+        <UButton :to="paths.create" icon="i-lucide-plus" :aria-current="view === 'create' ? 'page' : undefined">{{
+          $tx("Log a dive")
+        }}</UButton>
+        <UTooltip :text="resolvedTheme === 'dark' ? $tx('Switch to light mode') : $tx('Switch to dark mode')">
+          <UButton
+            class="theme-toggle"
+            color="neutral"
+            variant="ghost"
+            :icon="resolvedTheme === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'"
+            :aria-label="resolvedTheme === 'dark' ? $tx('Switch to light mode') : $tx('Switch to dark mode')"
+            @click="toggleTheme"
+          />
+        </UTooltip>
+        <UButton
+          class="who"
+          color="neutral"
+          :variant="inAccount ? 'soft' : 'ghost'"
+          :avatar="{ text: initials, size: 'md', class: 'avatar' }"
+          :to="paths.diver"
+          :aria-current="inAccount ? 'page' : undefined"
+        >
+          <span class="who-name">{{ currentUserName }}</span>
+        </UButton>
+      </div>
     </header>
 
     <main>
@@ -309,9 +349,7 @@ export default {
           <h1 class="h1">{{ $tx("Reading your logbook…") }}</h1>
         </div>
         <tide-line />
-        <div class="waiting-water shoal"></div>
-        <div class="waiting-water mid"></div>
-        <div class="waiting-water shelf"></div>
+        <depth-water class="waiting-water" />
       </section>
       <section v-else-if="error" class="page">
         <div class="topside">
@@ -321,7 +359,7 @@ export default {
         <div class="pad stack">
           <p>{{ $tx("Check that the DiveVault server is running, then try again.") }}</p>
           <p class="soft" role="alert">{{ $tx(error) }}</p>
-          <button type="button" class="btn" @click="fetchDives()">{{ $tx("Try again") }}</button>
+          <UButton @click="fetchDives()">{{ $tx("Try again") }}</UButton>
         </div>
       </section>
       <logbook-view
@@ -376,7 +414,7 @@ export default {
         </div>
         <tide-line />
         <div class="pad">
-          <chart-link class="link big" :to="paths.logbook">{{ $tx("Back to the logbook") }}</chart-link>
+          <UButton variant="link" :to="paths.logbook">{{ $tx("Back to the logbook") }}</UButton>
         </div>
       </section>
       <manual-dive-view
@@ -484,10 +522,18 @@ export default {
     </main>
 
     <nav v-if="view !== 'create'" class="tabs" :aria-label="$tx('Main')">
-      <chart-link v-for="item in navItems" :key="item.id" :to="item.path" :aria-current="activeNavId === item.id ? 'page' : undefined">
-        {{ $tx(item.label) }}<span v-if="item.id === 'imports' && waitingDives.length" class="count">{{ waitingDives.length }}</span>
-      </chart-link>
-      <chart-link :to="paths.diver" :aria-current="inAccount ? 'page' : undefined">{{ $tx("You") }}</chart-link>
+      <ULink raw v-for="item in navItems" :key="item.id" :to="item.path" :aria-current="activeNavId === item.id ? 'page' : undefined">
+        <span class="tab-icon">
+          <UChip :show="item.id === 'imports' && waitingDives.length > 0" :text="waitingDives.length" color="error" size="3xl" inset>
+            <UIcon :name="item.icon" class="nav-icon" aria-hidden="true" />
+          </UChip>
+        </span>
+        {{ $tx(item.label) }}
+      </ULink>
+      <ULink raw :to="paths.diver" :aria-current="inAccount ? 'page' : undefined">
+        <span class="tab-icon"><UIcon name="i-lucide-circle-user" class="nav-icon" aria-hidden="true" /></span>
+        {{ $tx("You") }}
+      </ULink>
     </nav>
 
     <password-dialog v-if="passwordDialogOpen" :api="api" @close="passwordDialogOpen = false" />
@@ -496,7 +542,7 @@ export default {
 
 <style>
 .waiting-water {
-  height: 90px;
+  flex: 1 0 300px;
 }
 
 .phone-only {

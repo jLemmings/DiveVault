@@ -28,6 +28,20 @@ export default {
     return { query: "", editing: null };
   },
   computed: {
+    kitColumns() {
+      return [
+        { id: "item", header: this.$tx("Item") },
+        { id: "kind", header: this.$tx("Kind") },
+        { id: "serial", header: this.$tx("Serial") },
+        { id: "last", header: this.$tx("Last service") },
+        { id: "every", header: this.$tx("Every") },
+        { id: "usual", header: this.$tx("On every dive") },
+        { id: "actions", header: "", meta: { class: { td: "text-right" } } }
+      ];
+    },
+    kitMeta() {
+      return { class: { tr: (row) => (row.original.overdue ? "overdue" : "") } };
+    },
     rows() {
       return this.equipment
         .map((item) => {
@@ -135,12 +149,14 @@ export default {
         <h1 class="h1">{{ heading }}</h1>
         <p class="soft big">{{ $tx("Gear sinks as its service gets closer. Below the line, it is overdue.") }}</p>
       </div>
-      <button type="button" class="btn line" :disabled="!loaded" @click="editing = { item: null }">{{ $tx("Add gear") }}</button>
+      <UButton color="neutral" variant="outline" :disabled="!loaded" @click="editing = { item: null }" icon="i-lucide-plus"
+        >{{ $tx("Add gear") }}
+      </UButton>
     </div>
     <tide-line />
     <chart-note :status="status" :error="error" />
     <div v-if="!loaded" class="shoal pad stack fill">
-      <button v-if="error" type="button" class="btn line" @click="$emit('retry')">{{ $tx("Try again") }}</button>
+      <UButton color="neutral" variant="outline" v-if="error" @click="$emit('retry')">{{ $tx("Try again") }}</UButton>
       <p v-else>{{ $tx("Loading your gear…") }}</p>
     </div>
     <template v-else>
@@ -151,55 +167,69 @@ export default {
       <section v-else class="pad stack kit-section">
         <div class="row end">
           <h2 class="h2 grow">{{ $tx("Kit list") }}</h2>
-          <label class="field kit-search">
-            {{ $tx("Find gear") }}<input v-model="query" type="search" :placeholder="$tx('Name, brand or serial')" />
-          </label>
+          <UFormField class="kit-search" :label="$tx('Find gear')"
+            ><UInput v-model="query" type="search" :placeholder="$tx('Name, brand or serial')"
+          /></UFormField>
         </div>
         <p v-if="!visible.length" class="big">{{ $tx("No gear matches that.") }}</p>
-        <div v-else class="scroll">
-          <table class="log folds">
-            <thead>
-              <tr>
-                <th>{{ $tx("Item") }}</th>
-                <th>{{ $tx("Kind") }}</th>
-                <th>{{ $tx("Serial") }}</th>
-                <th>{{ $tx("Last service") }}</th>
-                <th>{{ $tx("Every") }}</th>
-                <th>{{ $tx("On every dive") }}</th>
-                <th>
-                  <span class="sr-only">{{ $tx("Actions") }}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in visible" :key="row.id" :class="{ sel: row.overdue }">
-                <td class="free lead">
-                  <strong>{{ row.title }}</strong>
-                  <span v-if="row.item.service_tag" class="soft small gear-tag">{{ row.item.service_tag }}</span>
-                </td>
-                <td :data-label="$tx('Kind')">{{ row.kind ? $tx(row.kind) : $tx("None") }}</td>
-                <td :data-label="$tx('Serial')" :class="{ soft: !row.item.serial }">{{ row.item.serial || $tx("None") }}</td>
-                <td :data-label="$tx('Last service')" :class="row.overdue ? 'warn' : row.service.last ? '' : 'soft'">
-                  {{ lastLabel(row) }}
-                </td>
-                <td :data-label="$tx('Every')" :class="{ soft: row.service.status === 'untracked' }">{{ everyLabel(row) }}</td>
-                <td :data-label="$tx('On every dive')">{{ row.usual ? $tx("Yes") : $tx("No") }}</td>
-                <td class="line-actions">
-                  <button
-                    v-if="row.service.status !== 'untracked'"
-                    type="button"
-                    class="link"
-                    :disabled="saving || servicingId !== null"
-                    @click="markServiced(row.id)"
-                  >
-                    {{ servicingId === row.id ? $tx("Saving…") : $tx("Mark serviced") }}
-                  </button>
-                  <button type="button" class="link" :disabled="saving" @click="editing = { item: row.item }">{{ $tx("Edit") }}</button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <UTable v-else class="card flush" :data="visible" :columns="kitColumns" :meta="kitMeta" :ui="{ base: 'folds' }">
+          <template #item-cell="{ row }">
+            <strong class="kit-title">{{ row.original.title }}</strong>
+            <span v-if="row.original.item.service_tag" class="soft small gear-tag">{{ row.original.item.service_tag }}</span>
+          </template>
+          <template #kind-cell="{ row }">
+            <span class="phone-label">{{ $tx("Kind") }}</span>{{ row.original.kind ? $tx(row.original.kind) : $tx("None") }}
+          </template>
+          <template #serial-cell="{ row }">
+            <span class="phone-label">{{ $tx("Serial") }}</span>
+            <span :class="{ soft: !row.original.item.serial }">{{ row.original.item.serial || $tx("None") }}</span>
+          </template>
+          <template #last-cell="{ row }">
+            <span class="phone-label">{{ $tx("Last service") }}</span>
+            <UBadge v-if="row.original.overdue" color="error" variant="soft" icon="i-lucide-triangle-alert">{{
+              lastLabel(row.original)
+            }}</UBadge>
+            <span v-else :class="{ soft: !row.original.service.last }">{{ lastLabel(row.original) }}</span>
+          </template>
+          <template #every-cell="{ row }">
+            <span class="phone-label">{{ $tx("Every") }}</span>
+            <span :class="{ soft: row.original.service.status === 'untracked' }">{{ everyLabel(row.original) }}</span>
+          </template>
+          <template #usual-cell="{ row }">
+            <span class="phone-label">{{ $tx("On every dive") }}</span>
+            <UBadge v-if="row.original.usual" color="primary" variant="soft">{{ $tx("Yes") }}</UBadge>
+            <span v-else class="soft">{{ $tx("No") }}</span>
+          </template>
+          <template #actions-header>
+            <span class="sr-only">{{ $tx("Actions") }}</span>
+          </template>
+          <template #actions-cell="{ row }">
+            <span class="line-actions-inner">
+              <UButton
+                v-if="row.original.service.status !== 'untracked'"
+                color="neutral"
+                variant="outline"
+                size="sm"
+                icon="i-lucide-check"
+                :loading="servicingId === row.original.id"
+                :disabled="saving || servicingId !== null"
+                @click="markServiced(row.original.id)"
+              >
+                {{ servicingId === row.original.id ? $tx("Saving…") : $tx("Mark serviced") }}
+              </UButton>
+              <UButton
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                icon="i-lucide-pencil"
+                :disabled="saving"
+                @click="editing = { item: row.original.item }"
+              >
+                {{ $tx("Edit") }}
+              </UButton>
+            </span>
+          </template>
+        </UTable>
       </section>
     </template>
 
@@ -217,7 +247,11 @@ export default {
 
 <style>
 .kit-section {
-  padding-top: 14px;
+  padding-top: 18px;
+}
+
+.kit-section .lead strong {
+  font-weight: 600;
 }
 
 .kit-search {
@@ -226,6 +260,22 @@ export default {
 
 .gear-tag {
   display: block;
+}
+
+.kit-title {
+  font-weight: 600;
+}
+
+.phone-label {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .phone-label {
+    display: inline;
+    margin-right: 10px;
+    color: var(--soft);
+  }
 }
 
 @media (max-width: 700px) {

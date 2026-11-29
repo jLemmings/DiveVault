@@ -43,27 +43,27 @@ export default {
 <template>
   <chart-dialog :title="card ? $tx('Edit card') : $tx('Add a card')" :busy="saving" @close="$emit('close')">
     <form class="stack" @submit.prevent="submit">
-      <label class="field">{{ $tx("Certification") }}<input v-model="draft.certification_name" /></label>
+      <UFormField :label="$tx('Certification')"><UInput v-model="draft.certification_name" /></UFormField>
       <div class="form">
-        <label class="field">{{ $tx("Agency") }}<input v-model="draft.company" placeholder="PADI, SSI, CMAS" /></label>
-        <label class="field">{{ $tx("Diver number") }}<input v-model="draft.student_number" /></label>
-        <label class="field">{{ $tx("Instructor number") }}<input v-model="draft.instructor_number" /></label>
-        <label class="field">
-          {{ $tx("Certified on") }}
-          <input
+        <UFormField :label="$tx('Agency')"><UInput v-model="draft.company" placeholder="PADI, SSI, CMAS" /></UFormField>
+        <UFormField :label="$tx('Diver number')"><UInput v-model="draft.student_number" /></UFormField>
+        <UFormField :label="$tx('Instructor number')"><UInput v-model="draft.instructor_number" /></UFormField>
+        <UFormField :label="$tx('Certified on')"
+          ><UInput
             v-model="draft.certification_date"
             :type="!draft.certification_date || /^\d{4}-\d{2}-\d{2}$/.test(draft.certification_date) ? 'date' : 'text'"
-          />
-        </label>
+        /></UFormField>
       </div>
       <p v-if="!card" class="soft small">{{ $tx("Save the card, then attach its PDF.") }}</p>
       <chart-note :error="problem || error" />
       <div class="row">
-        <button class="btn" type="submit" :disabled="saving">{{ saving ? $tx("Saving…") : $tx("Save card") }}</button>
-        <button v-if="card" type="button" class="link" :disabled="saving" @click="$emit('attach', card)">
+        <UButton type="submit" :disabled="saving">{{ saving ? $tx("Saving…") : $tx("Save card") }}</UButton>
+        <UButton v-if="card" color="neutral" variant="outline" icon="i-lucide-paperclip" :disabled="saving" @click="$emit('attach', card)">
           {{ hasPdf ? $tx("Replace PDF") : $tx("Attach PDF") }}
-        </button>
-        <button v-if="card" type="button" class="link" :disabled="saving" @click="$emit('remove', card)">{{ $tx("Remove") }}</button>
+        </UButton>
+        <UButton v-if="card" color="error" variant="ghost" icon="i-lucide-trash-2" :disabled="saving" @click="$emit('remove', card)">
+          {{ $tx("Remove") }}
+        </UButton>
       </div>
     </form>
   </chart-dialog>

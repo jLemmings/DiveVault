@@ -4,11 +4,12 @@ import { authStatusUrl } from "~/shared/api/endpoints.js";
 import { LOCALES } from "~/i18n/locales.js";
 import BrandMark from "~/shared/components/chart/BrandMark.vue";
 import TideLine from "~/shared/components/chart/TideLine.vue";
+import DepthWater from "~/shared/components/chart/DepthWater.vue";
 import SeaSwell from "~/shared/components/chart/SeaSwell.vue";
 
 export default {
   name: "LoginView",
-  components: { BrandMark, TideLine, SeaSwell },
+  components: { BrandMark, TideLine, DepthWater, SeaSwell },
   props: {
     currentLocale: { type: String, default: "en" },
     setLocale: { type: Function, required: true }
@@ -115,12 +116,14 @@ export default {
   <div class="app shelf arrival">
     <sea-swell tall />
     <header class="land arrival-top">
-      <label class="field arrival-language">
-        {{ $tx("Language") }}
-        <select :value="currentLocale" @change="setLocale($event.target.value)">
-          <option v-for="language in locales" :key="language.code" :value="language.code">{{ language.name }}</option>
-        </select>
-      </label>
+      <UFormField class="arrival-language" :label="$tx('Language')">
+        <USelect
+          :model-value="currentLocale"
+          :items="locales.map((language) => ({ value: language.code, label: language.name }))"
+          icon="i-lucide-languages"
+          @update:model-value="setLocale"
+        />
+      </UFormField>
     </header>
     <div class="arrival-mast">
       <div class="arrival-name">
@@ -129,57 +132,55 @@ export default {
       </div>
     </div>
     <tide-line />
-    <div class="shoal arrival-shoal"></div>
-    <div class="mid arrival-mid"></div>
+    <depth-water class="arrival-water" floor="shelf" height="64px" :contoured="false" />
     <main class="arrival-main">
       <p class="site arrival-line">{{ $tx("Your dives, from the surface down.") }}</p>
-      <form class="stack arrival-form" @submit.prevent="submit">
+      <form class="stack card arrival-form" @submit.prevent="submit">
         <h1 class="h2">{{ registering ? $tx("Create your account") : $tx("Sign in") }}</h1>
-        <p v-if="demoMode" class="arrival-demo">
-          {{
-            $tx("This is a demo and resets on a schedule. Sign in as {user} with the password {password}.", {
-              user: "admin",
-              password: "admin"
+        <UAlert
+          v-if="demoMode"
+          class="arrival-demo"
+          color="primary"
+          variant="subtle"
+          icon="i-lucide-info"
+          :title="
+            $tx('This is a demo and resets on a schedule. Sign in as {user} with the password {password}.', {
+              user: 'admin',
+              password: 'admin'
             })
-          }}
-        </p>
+          "
+        />
         <p v-if="registering && registerNote">{{ registerNote }}</p>
-        <p v-if="message" role="status">
-          <strong>{{ $tx(message) }}</strong>
-        </p>
-        <p v-if="error" class="warn" role="alert">
-          <strong>{{ $tx(error) }}</strong>
-        </p>
+        <UAlert v-if="message" color="success" variant="subtle" icon="i-lucide-circle-check" role="status" :title="$tx(message)" />
+        <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-circle-alert" role="alert" :title="$tx(error)" />
         <div v-if="registering" class="form pair">
-          <label class="field">{{ $tx("First name") }}<input v-model="firstName" autocomplete="given-name" /></label>
-          <label class="field">{{ $tx("Last name") }}<input v-model="lastName" autocomplete="family-name" /></label>
+          <UFormField :label="$tx('First name')"><UInput v-model="firstName" autocomplete="given-name" /></UFormField>
+          <UFormField :label="$tx('Last name')"><UInput v-model="lastName" autocomplete="family-name" /></UFormField>
         </div>
         <!-- The demo signs in as "admin", so this is not an email-type input. -->
-        <label class="field">
-          {{ $tx("Email") }}
-          <input
+        <UFormField :label="$tx('Email')"
+          ><UInput
             v-model="email"
+            icon="i-lucide-mail"
             :type="registering ? 'email' : 'text'"
             inputmode="email"
             autocapitalize="none"
             autocomplete="username"
             required
-          />
-        </label>
-        <label class="field">
-          {{ $tx("Password") }}
-          <input
+        /></UFormField>
+        <UFormField :label="$tx('Password')"
+          ><UInput
             v-model="password"
+            icon="i-lucide-lock"
             :type="showPassword ? 'text' : 'password'"
             :autocomplete="registering ? 'new-password' : 'current-password'"
             required
-          />
-        </label>
-        <label class="check"><input v-model="showPassword" type="checkbox" />{{ $tx("Show password") }}</label>
-        <button class="btn arrival-submit" type="submit" :disabled="loading">{{ submitLabel }}</button>
-        <button v-if="registering || canRegister" type="button" class="link" @click="toggleMode">
+        /></UFormField>
+        <UCheckbox v-model="showPassword" :label="$tx('Show password')" />
+        <UButton type="submit" size="xl" block :loading="loading" class="arrival-submit">{{ submitLabel }}</UButton>
+        <UButton v-if="registering || canRegister" color="neutral" variant="ghost" block @click="toggleMode">
           {{ registering ? $tx("I already have an account") : $tx("Create an account") }}
-        </button>
+        </UButton>
       </form>
     </main>
   </div>
@@ -197,7 +198,8 @@ export default {
 }
 
 .arrival-language {
-  width: 150px;
+  width: 170px;
+  margin-left: auto;
 }
 
 .arrival-mast {
@@ -223,14 +225,8 @@ export default {
   line-height: 1;
 }
 
-.arrival-shoal {
-  flex: none;
-  height: 34px;
-}
-
-.arrival-mid {
-  flex: none;
-  height: 24px;
+.arrival-water {
+  min-height: 64px;
 }
 
 .app.arrival > .arrival-main {
@@ -261,11 +257,6 @@ export default {
 
 .arrival-form .arrival-submit {
   align-self: stretch;
-}
-
-.arrival-demo {
-  padding: 10px 12px;
-  background: var(--shoal);
 }
 
 @media (max-width: 700px) {

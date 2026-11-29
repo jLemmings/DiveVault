@@ -5,10 +5,10 @@ import { clockTime, degrees, formatNumber, metres, minutes, weekdayDate } from "
 import { maxDepthOf, recorderOf, waterTemperature } from "~/shared/utils/logbook.js";
 import { PATHS, importPath } from "~/routing/routes.js";
 import TideLine from "~/shared/components/chart/TideLine.vue";
+import DepthWater from "~/shared/components/chart/DepthWater.vue";
 import ChartNote from "~/shared/components/chart/ChartNote.vue";
 import DepthProfile from "~/shared/components/chart/DepthProfile.vue";
 import ProfileThumb from "~/shared/components/chart/ProfileThumb.vue";
-import ChartLink from "~/shared/components/ChartLink.vue";
 import SuggestField from "~/shared/components/logbook/SuggestField.vue";
 import SiteField from "~/shared/components/logbook/SiteField.vue";
 import DiveFields from "~/shared/components/logbook/DiveFields.vue";
@@ -17,7 +17,7 @@ import KitField from "~/shared/components/logbook/KitField.vue";
 // A queue beside the dive being finished.
 export default {
   name: "DiveImportQueueView",
-  components: { TideLine, ChartNote, DepthProfile, ProfileThumb, ChartLink, SuggestField, SiteField, DiveFields, KitField },
+  components: { TideLine, DepthWater, ChartNote, DepthProfile, ProfileThumb, SuggestField, SiteField, DiveFields, KitField },
   props: {
     queue: { type: Array, required: true },
     dives: { type: Array, required: true },
@@ -121,33 +121,35 @@ export default {
         </p>
       </div>
       <div class="row">
-        <button type="button" class="link" @click="$emit('refresh')">{{ $tx("Check for new dives") }}</button>
-        <chart-link class="btn line" :to="paths.importFile">{{ $tx("Import a file") }}</chart-link>
+        <UButton color="neutral" variant="ghost" @click="$emit('refresh')" icon="i-lucide-refresh-cw"
+          >{{ $tx("Check for new dives") }}
+        </UButton>
+        <UButton color="neutral" variant="outline" :to="paths.importFile" icon="i-lucide-upload">{{ $tx("Import a file") }} </UButton>
       </div>
     </div>
     <tide-line />
     <chart-note :status="status" :error="error" />
 
     <template v-if="!dive">
-      <div class="shoal pad row imports-empty">
-        <chart-link class="btn" :to="paths.logbook">{{ $tx("Open the logbook") }}</chart-link>
-        <chart-link class="btn line" :to="paths.importFile">{{ $tx("Import a file") }}</chart-link>
-      </div>
-      <div class="mid imports-empty"></div>
-      <div class="shelf imports-empty"></div>
+      <depth-water class="empty-water">
+        <div class="row">
+          <UButton :to="paths.logbook">{{ $tx("Open the logbook") }}</UButton>
+          <UButton color="neutral" variant="outline" :to="paths.importFile">{{ $tx("Import a file") }}</UButton>
+        </div>
+      </depth-water>
     </template>
     <div v-else class="cols fill">
       <aside class="side shelf pad stack import-queue">
-        <ul class="list">
+        <ul class="queue-list">
           <li v-for="entry in queue" :key="entry.id">
-            <chart-link class="row queue-dive" :to="importPath(entry.id)" :aria-current="entry === dive ? 'true' : undefined">
+            <ULink raw class="row queue-dive" :to="importPath(entry.id)" :aria-current="entry === dive ? 'true' : undefined">
               <profile-thumb :dive="entry" :now="entry === dive" />
               <span class="grow">
                 <span class="h3 queue-day" :class="{ act: entry === dive }">{{ heading(entry) }}</span>
                 {{ line(entry) }}
                 <span class="queue-state" :class="state(entry).urgent ? 'warn' : 'soft'">{{ state(entry).text }}</span>
               </span>
-            </chart-link>
+            </ULink>
           </li>
         </ul>
         <form
@@ -162,16 +164,16 @@ export default {
             <suggest-field v-model="sharedBuddy" :label="$tx('Buddy')" :options="buddyOptions" />
             <suggest-field v-model="sharedGuide" :label="$tx('Guide')" :options="guideOptions" />
           </div>
-          <button class="btn line" type="submit" :disabled="saving || !(sharedBuddy.trim() || sharedGuide.trim())">
+          <UButton color="neutral" variant="outline" type="submit" :disabled="saving || !(sharedBuddy.trim() || sharedGuide.trim())">
             {{ $tx("Use for all {count} dives", { count: queue.length }) }}
-          </button>
+          </UButton>
         </form>
       </aside>
 
       <section class="main import-dive">
-        <chart-link class="link import-back" :to="paths.imports">{{ $tx("All imports") }}</chart-link>
+        <UButton variant="link" :to="paths.imports" class="import-back">{{ $tx("All imports") }}</UButton>
         <depth-profile :key="dive.id" :dive="dive" compact />
-        <form class="pad stack" @submit.prevent="$emit('save', dive.id, true)">
+        <form class="stack card import-form" @submit.prevent="$emit('save', dive.id, true)">
           <div class="row between">
             <h2 class="h2">{{ heading(dive) }}, {{ time(dive) }}</h2>
             <p class="soft">{{ figures }}</p>
@@ -201,20 +203,21 @@ export default {
               />
             </template>
           </dive-fields>
-          <label class="field" :class="{ need: notesNeeded }">
-            {{ notesNeeded ? $tx("Notes, required") : $tx("Notes") }}
-            <textarea rows="2" :value="draft.notes" @input="change('notes', $event.target.value)"></textarea>
-          </label>
+          <UFormField class="field" :class="{ need: notesNeeded }" :label="notesNeeded ? $tx('Notes, required') : $tx('Notes')"
+            ><UTextarea :rows="2" autoresize :model-value="draft.notes" @update:model-value="change('notes', $event)"
+          /></UFormField>
           <div class="row">
-            <button class="btn" type="submit" :disabled="saving">
+            <UButton type="submit" :disabled="saving">
               <template v-if="saving">{{ $tx("Saving…") }}</template>
               <template v-else-if="queue.length > 1">{{ $tx("Add to logbook, open next") }}</template>
               <template v-else>{{ $tx("Add to logbook") }}</template>
-            </button>
-            <button type="button" class="btn line" :disabled="saving" @click="$emit('save', dive.id, false)">
+            </UButton>
+            <UButton color="neutral" variant="outline" :disabled="saving" @click="$emit('save', dive.id, false)">
               {{ $tx("Save draft") }}
-            </button>
-            <button type="button" class="link" :disabled="saving" @click="$emit('delete', dive.id)">{{ $tx("Delete this import") }}</button>
+            </UButton>
+            <UButton color="error" variant="ghost" :disabled="saving" @click="$emit('delete', dive.id)" icon="i-lucide-trash-2"
+              >{{ $tx("Delete this import") }}
+            </UButton>
           </div>
         </form>
       </section>
@@ -225,10 +228,53 @@ export default {
 <style>
 .import-queue {
   flex-basis: 380px;
+  border-right: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .queue-dive {
   flex-wrap: nowrap;
+  gap: 14px;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: var(--dv-radius);
+  transition:
+    background-color 120ms var(--ease),
+    border-color 120ms var(--ease);
+}
+
+.queue-dive:hover {
+  background: var(--hover);
+}
+
+.queue-dive[aria-current] {
+  border-color: var(--line);
+  background: var(--surface);
+  box-shadow: var(--dv-shadow-sm);
+}
+
+.queue-day {
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+.queue-state {
+  display: block;
+  font-size: 13px;
+}
+
+.import-form {
+  margin: 20px var(--gutter);
+}
+
+.app .danger-text {
+  color: var(--warn);
 }
 
 .queue-dive .thumb {
@@ -248,8 +294,8 @@ export default {
   padding-top: 22px;
 }
 
-.imports-empty {
-  min-height: 120px;
+.empty-water {
+  flex: 1 0 300px;
 }
 
 .import-back {
@@ -257,6 +303,18 @@ export default {
 }
 
 @media (max-width: 700px) {
+  .import-queue {
+    border-right: 0;
+  }
+
+  .queue-day {
+    white-space: normal;
+  }
+
+  .import-form {
+    margin: 12px var(--gutter);
+  }
+
   .imports:not(.picked) .import-dive,
   .imports.picked .import-queue {
     display: none;

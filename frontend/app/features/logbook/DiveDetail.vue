@@ -8,7 +8,6 @@ import { PATHS, diveEditPath } from "~/routing/routes.js";
 import TideLine from "~/shared/components/chart/TideLine.vue";
 import ChartNote from "~/shared/components/chart/ChartNote.vue";
 import DepthProfile from "~/shared/components/chart/DepthProfile.vue";
-import ChartLink from "~/shared/components/ChartLink.vue";
 
 // Computer dive-mode codes other than open circuit.
 const DIVE_MODES = { 1: "Freedive", 2: "Gauge", 3: "CCR", 4: "SCR" };
@@ -25,7 +24,7 @@ const WEATHER_WORDS = {
 
 export default {
   name: "DiveDetailView",
-  components: { TideLine, ChartNote, DepthProfile, ChartLink },
+  components: { TideLine, ChartNote, DepthProfile },
   props: {
     dive: { type: Object, required: true },
     allDives: { type: Array, default: () => [] },
@@ -154,12 +153,14 @@ export default {
 <template>
   <article class="page dive">
     <header v-if="!publicView" class="land spread phone-only">
-      <chart-link class="link" :to="paths.logbook">{{ $tx("Logbook") }}</chart-link>
-      <chart-link class="link" :to="editPath()">{{ $tx("Edit") }}</chart-link>
+      <UButton color="neutral" variant="ghost" icon="i-lucide-chevron-left" :to="paths.logbook">{{ $tx("Logbook") }}</UButton>
+      <UButton color="neutral" variant="ghost" icon="i-lucide-pencil" :to="editPath()">{{ $tx("Edit") }}</UButton>
     </header>
     <header class="topside dive-head">
       <div>
-        <button v-if="publicView" type="button" class="link" @click="$emit('close')">{{ $tx("All dives") }}</button>
+        <UButton v-if="publicView" color="neutral" variant="ghost" icon="i-lucide-chevron-left" class="-ml-2.5" @click="$emit('close')">
+          {{ $tx("All dives") }}
+        </UButton>
         <h1 class="h1 site display">{{ title }}</h1>
         <p class="soft big desk-only">{{ subtitle }}</p>
         <p class="soft phone-only">{{ shortSubtitle }}</p>
@@ -181,16 +182,18 @@ export default {
           <strong>{{ reading.value }}</strong><span>{{ $tx(reading.label) }}</span>
         </p>
       </div>
-      <section class="stack dive-notes">
+      <section class="stack card dive-notes">
         <h2 class="h2 desk-only">{{ $tx("Notes") }}</h2>
         <p v-if="draft.notes.trim()" class="dive-note">{{ draft.notes }}</p>
         <p v-else class="soft dive-note">{{ $tx("Nothing written for this dive.") }}</p>
         <div v-if="!publicView" class="row desk-only">
-          <chart-link class="btn" :to="editPath()">{{ $tx("Edit logbook") }}</chart-link>
-          <button type="button" class="link" :disabled="deleting" @click="$emit('delete')">{{ $tx("Delete dive") }}</button>
+          <UButton :to="editPath()" icon="i-lucide-pencil">{{ $tx("Edit logbook") }}</UButton>
+          <UButton color="error" variant="outline" icon="i-lucide-trash-2" :loading="deleting" @click="$emit('delete')">
+            {{ $tx("Delete dive") }}
+          </UButton>
         </div>
       </section>
-      <section v-if="logbookLines.length || coordinates" class="stack dive-facts">
+      <section v-if="logbookLines.length || coordinates" class="stack card dive-facts">
         <h2 class="h2 desk-only">{{ $tx("Logbook") }}</h2>
         <dl class="kv">
           <template v-for="line in logbookLines" :key="line.label">
@@ -201,12 +204,12 @@ export default {
             <dt>{{ $tx("Location") }}</dt>
             <dd>
               <template v-if="publicView">{{ locationLabel }}</template>
-              <chart-link v-else class="act" :to="paths.sites">{{ locationLabel }}</chart-link>
+              <ULink raw v-else class="text-primary" :to="paths.sites">{{ locationLabel }}</ULink>
             </dd>
           </template>
         </dl>
       </section>
-      <section v-if="gasLines.length || gearLines.length" class="stack dive-facts">
+      <section v-if="gasLines.length || gearLines.length" class="stack card dive-facts">
         <h2 class="h2">{{ $tx("Gas and gear") }}</h2>
         <dl class="kv">
           <template v-for="line in gasLines" :key="line.key">
@@ -217,21 +220,36 @@ export default {
             <dt>{{ $tx(line.label) }}</dt>
             <dd>
               {{ line.value }}
-              <span v-if="line.warning" class="warn gear-warning">{{ $tx(line.warning) }}</span>
+              <UBadge v-if="line.warning" class="gear-warning" color="error" variant="soft" icon="i-lucide-triangle-alert">
+                {{ $tx(line.warning) }}
+              </UBadge>
             </dd>
           </template>
         </dl>
       </section>
-      <button v-if="!publicView" type="button" class="link phone-only" :disabled="deleting" @click="$emit('delete')">
+      <UButton
+        v-if="!publicView"
+        class="phone-only"
+        color="error"
+        variant="outline"
+        icon="i-lucide-trash-2"
+        :loading="deleting"
+        @click="$emit('delete')"
+      >
         {{ $tx("Delete dive") }}
-      </button>
+      </UButton>
     </div>
   </article>
 </template>
 
 <style>
 .dive-words {
-  gap: 28px 56px;
+  align-items: start;
+  gap: 16px;
+}
+
+.dive-words > .readings {
+  flex-basis: 100%;
 }
 
 .dive-notes {
@@ -246,14 +264,20 @@ export default {
 
 .dive-note {
   max-width: 65ch;
-  font-size: 22px;
-  line-height: 1.45;
+  font-size: 17px;
+  line-height: 1.6;
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
 
 .gear-warning {
-  display: block;
+  display: flex;
+  width: fit-content;
+  margin-top: 4px;
+}
+
+.dive-head .readings p {
+  min-width: 104px;
 }
 
 @media (max-width: 700px) {
@@ -272,8 +296,8 @@ export default {
   }
 
   .dive-note {
-    font-size: 21px;
-    line-height: 1.35;
+    font-size: 16px;
+    line-height: 1.55;
   }
 
   .dive .kv {

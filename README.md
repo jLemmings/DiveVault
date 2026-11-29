@@ -31,10 +31,11 @@ The fastest way to run DiveVault is with Docker Compose:
 
 ```powershell
 $env:AUTH_JWT_SECRET = [Convert]::ToBase64String((1..48 | ForEach-Object { Get-Random -Maximum 256 }))
+$env:POSTGRES_PASSWORD = [Convert]::ToBase64String((1..24 | ForEach-Object { Get-Random -Maximum 256 }))
 docker compose -f examples/docker/docker-compose.yml up
 ```
 
-`AUTH_JWT_SECRET` is required (at least 32 random characters); on Linux/macOS use `export AUTH_JWT_SECRET="$(openssl rand -base64 48)"`.
+`AUTH_JWT_SECRET` (at least 32 random characters) and `POSTGRES_PASSWORD` are required; on Linux/macOS use `export AUTH_JWT_SECRET="$(openssl rand -base64 48)" POSTGRES_PASSWORD="$(openssl rand -hex 24)"`. Keep the same `POSTGRES_PASSWORD` for later runs: PostgreSQL only applies it when the data volume is first created.
 
 This starts PostgreSQL, runs the database migration job, and serves DiveVault at:
 

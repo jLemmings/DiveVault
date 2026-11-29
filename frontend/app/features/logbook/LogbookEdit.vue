@@ -6,14 +6,13 @@ import { divePath } from "~/routing/routes.js";
 import TideLine from "~/shared/components/chart/TideLine.vue";
 import ChartNote from "~/shared/components/chart/ChartNote.vue";
 import DepthProfile from "~/shared/components/chart/DepthProfile.vue";
-import ChartLink from "~/shared/components/ChartLink.vue";
 import SiteField from "~/shared/components/logbook/SiteField.vue";
 import DiveFields from "~/shared/components/logbook/DiveFields.vue";
 import KitField from "~/shared/components/logbook/KitField.vue";
 
 export default {
   name: "LogbookEditorView",
-  components: { TideLine, ChartNote, DepthProfile, ChartLink, SiteField, DiveFields, KitField },
+  components: { TideLine, ChartNote, DepthProfile, SiteField, DiveFields, KitField },
   props: {
     dive: { type: Object, required: true },
     allDives: { type: Array, required: true },
@@ -59,7 +58,7 @@ export default {
 <template>
   <section class="page">
     <header class="land spread phone-only">
-      <chart-link class="link" :to="back" @click="$emit('discard')">{{ $tx("Cancel") }}</chart-link>
+      <UButton color="neutral" variant="ghost" icon="i-lucide-x" :to="back" @click="$emit('discard')">{{ $tx("Cancel") }}</UButton>
     </header>
     <div class="topside">
       <div>
@@ -90,15 +89,14 @@ export default {
           :guides="guides"
           @change="(key, value) => $emit('change', key, value)"
         />
-        <label class="field" :class="{ need: notesNeeded }">
-          {{ notesNeeded ? $tx("Notes, required") : $tx("Notes") }}
-          <textarea
-            rows="6"
-            :value="draft.notes"
+        <UFormField class="field" :class="{ need: notesNeeded }" :label="notesNeeded ? $tx('Notes, required') : $tx('Notes')"
+          ><UTextarea
+            :rows="6"
+            autoresize
+            :model-value="draft.notes"
             :placeholder="$tx('What did you see?')"
-            @input="$emit('change', 'notes', $event.target.value)"
-          ></textarea>
-        </label>
+            @update:model-value="$emit('change', 'notes', $event)"
+        /></UFormField>
       </section>
       <section class="side stack edit-side">
         <kit-field
@@ -111,9 +109,11 @@ export default {
         />
         <p class="soft small">{{ $tx("Depth, time and gas stay as they were recorded.") }}</p>
         <div class="row">
-          <button class="btn" type="submit" :disabled="saving">{{ saving ? $tx("Saving…") : $tx("Save changes") }}</button>
-          <chart-link class="link" :to="back" @click="$emit('discard')">{{ $tx("Cancel") }}</chart-link>
-          <button type="button" class="link" :disabled="saving" @click="$emit('delete')">{{ $tx("Delete dive") }}</button>
+          <UButton type="submit" icon="i-lucide-check" :loading="saving">{{ saving ? $tx("Saving…") : $tx("Save changes") }}</UButton>
+          <UButton color="neutral" variant="ghost" :to="back" @click="$emit('discard')">{{ $tx("Cancel") }}</UButton>
+          <UButton color="error" variant="outline" icon="i-lucide-trash-2" :disabled="saving" @click="$emit('delete')">{{
+            $tx("Delete dive")
+          }}</UButton>
         </div>
       </section>
     </form>

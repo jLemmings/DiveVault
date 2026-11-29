@@ -440,6 +440,29 @@ async function installAppMocks(page, options = {}) {
       return;
     }
 
+    if (pathname === "/api/auth/logout" && request.method() === "POST") {
+      await fulfillJson(route, { signed_out: true });
+      return;
+    }
+
+    if (pathname === "/api/cli-auth/request" && request.method() === "GET") {
+      const now = Math.floor(Date.now() / 1000);
+      await fulfillJson(route, {
+        code: url.searchParams.get("code") || "",
+        status: "pending",
+        created_at: now - 30,
+        expires_at: now + 570,
+        approved_at: null,
+        token: null,
+        token_expires_at: null,
+        user_id: null,
+        email: null,
+        requester_ip: "203.0.113.7",
+        requester_user_agent: "DiveSync/2.0 (Windows)"
+      });
+      return;
+    }
+
     if (pathname === "/api/auth/register" && request.method() === "POST") {
       const payload = request.postDataJSON ? request.postDataJSON() : JSON.parse(request.postData() || "{}");
       if (!payload?.email || !payload?.password) {

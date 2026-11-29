@@ -32,20 +32,25 @@ export default {
 </script>
 
 <template>
-  <div>
-    <label v-for="entry in items" :key="entry.id" class="check">
-      <input type="checkbox" :checked="chosen(entry.id)" @change="toggle(entry.id)" />
-      <span>
-        {{ entry.title || $tx("Unnamed gear") }}
-        <span v-if="chosen(entry.id) && warning(entry.item)" class="warn kit-warning">{{ $tx(warning(entry.item)) }}</span>
-      </span>
-    </label>
+  <div class="kit-list">
+    <UCheckbox
+      v-for="entry in items"
+      :key="entry.id"
+      :model-value="chosen(entry.id)"
+      :label="entry.title || $tx('Unnamed gear')"
+      :description="chosen(entry.id) && warning(entry.item) ? $tx(warning(entry.item)) : undefined"
+      :ui="{ description: 'text-error' }"
+      @update:model-value="toggle(entry.id)"
+    />
     <p v-if="!items.length" class="soft">{{ $tx("Gear you add under Gear can be ticked here.") }}</p>
   </div>
 </template>
 
 <style>
-.kit-warning {
-  margin-left: 6px;
+.kit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
 }
 </style>

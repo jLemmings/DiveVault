@@ -29,6 +29,14 @@ export default {
       if (!this.selected.length) return "none";
       return this.isUsual ? "usual" : "choose";
     },
+    answers() {
+      const answers = [];
+      if (this.usual.length)
+        answers.push({ value: "usual", label: this.$tn(this.usual.length, "Usual kit, {count} item", "Usual kit, {count} items") });
+      answers.push({ value: "none", label: this.$tx("No gear") });
+      if (this.equipment.length) answers.push({ value: "choose", label: this.$tx("Choose gear") });
+      return answers;
+    },
     warnings() {
       return this.equipment
         .filter((item) => this.selected.map(String).includes(String(item.id)))
@@ -48,17 +56,23 @@ export default {
 
 <template>
   <div>
-    <label class="field">
-      {{ $tx("Kit") }}
-      <select :value="answer" @change="answerWith($event.target.value)">
-        <option v-if="usual.length" value="usual">{{ $tn(usual.length, "Usual kit, {count} item", "Usual kit, {count} items") }}</option>
-        <option value="none">{{ $tx("No gear") }}</option>
-        <option v-if="equipment.length" value="choose">{{ $tx("Choose gear") }}</option>
-      </select>
-    </label>
+    <UFormField :label="$tx('Kit')">
+      <USelect :model-value="answer" :items="answers" @update:model-value="answerWith" />
+    </UFormField>
     <kit-list v-if="answer === 'choose'" :equipment="equipment" :selected="selected" :date="date" @change="$emit('change', $event)" />
-    <template v-else>
-      <p v-for="warning in warnings" :key="warning.id" class="warn small">{{ warning.title }}: {{ $tx(warning.text) }}</p>
-    </template>
+    <div v-else-if="warnings.length" class="kit-warnings">
+      <UBadge v-for="warning in warnings" :key="warning.id" color="error" variant="soft" icon="i-lucide-triangle-alert">
+        {{ warning.title }}: {{ $tx(warning.text) }}
+      </UBadge>
+    </div>
   </div>
 </template>
+
+<style>
+.kit-warnings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+}
+</style>

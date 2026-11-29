@@ -33,6 +33,8 @@ const serviceUnavailableMessage = "Service temporarily unavailable"
 
 type userLookupFunc func(context.Context, string) (*store.AuthUser, error)
 
+type sessionRevokedFunc func(context.Context, string) (bool, error)
+
 type Server struct {
 	cfg           config.Config
 	logger        *slog.Logger
@@ -43,8 +45,10 @@ type Server struct {
 	limiter       *fixedWindowLimiter
 	schemaVersion int
 	lookupUser    userLookupFunc
-	geocoder      geocode.Client
-	csp           *frontendCSP
+	// sessionRevoked reports whether a browser session id was signed out.
+	sessionRevoked sessionRevokedFunc
+	geocoder       geocode.Client
+	csp            *frontendCSP
 
 	ownerMu sync.RWMutex
 	ownerID string
@@ -122,6 +126,7 @@ func NewServer(cfg config.Config, logger *slog.Logger, db *store.DB) *Server {
 	}
 	if db != nil {
 		server.lookupUser = db.GetAuthUserByID
+		server.sessionRevoked = db.IsSessionRevoked
 	}
 	return server
 }
@@ -133,9 +138,15 @@ func (s *Server) SetSchemaVersion(version int) {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
 	if s.cfg.RequestTimeoutSeconds > 0 {
-		requestCtx, cancel := context.WithTimeout(r.Context(), time.Duration(s.cfg.RequestTimeoutSeconds)*time.Second)
+		timeout := time.Duration(s.cfg.RequestTimeoutSeconds) * time.Second
+		requestCtx, cancel := context.WithTimeout(r.Context(), timeout)
 		defer cancel()
 		r = r.WithContext(requestCtx)
+		// The context timeout does not interrupt reads of the request body,
+		// so a client trickling an upload could otherwise hold the handler
+		// open indefinitely. Writers that do not support deadlines (tests)
+		// return an error, which is ignored.
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(timeout))
 	}
 	recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 	applySecurityHeaders(recorder.Header())
@@ -268,7 +279,7 @@ func (s *Server) applyRoutePolicy(ctx *Context) bool {
 		}
 	}
 	if route.RateLimitScope != "" && !route.RateLimitPerUser {
-		if !s.checkRateLimit(ctx, s.clientIP(r)) {
+		if !s.checkRateLimit(ctx, rateLimitClientKey(s.clientIP(r))) {
 			return false
 		}
 	}
@@ -342,15 +353,32 @@ func (s *Server) authorizeUser(ctx *Context, claims auth.Claims, principalID str
 		ctx.Error(http.StatusUnauthorized, "Session is no longer valid. Please sign in again.")
 		return nil, false
 	}
-	if tokenType, _ := claims["token_type"].(string); tokenType == "session_token" && auth.TokenVersion(claims) != user.TokenVersion {
-		ctx.Error(http.StatusUnauthorized, "Session is no longer valid. Please sign in again.")
-		return nil, false
+	if tokenType, _ := claims["token_type"].(string); tokenType == "session_token" {
+		if auth.TokenVersion(claims) != user.TokenVersion {
+			ctx.Error(http.StatusUnauthorized, "Session is no longer valid. Please sign in again.")
+			return nil, false
+		}
+		if sessionID, _ := claims["sid"].(string); sessionID != "" && s.sessionRevoked != nil {
+			revoked, err := s.sessionRevoked(ctx.Request.Context(), sessionID)
+			if err != nil {
+				ctx.Unavailable(err)
+				return nil, false
+			}
+			if revoked {
+				ctx.Error(http.StatusUnauthorized, "Session is no longer valid. Please sign in again.")
+				return nil, false
+			}
+		}
 	}
 	return user, true
 }
 
 func (s *Server) checkRateLimit(ctx *Context, key string) bool {
-	allowed, retryAfter := s.limiter.Allow(ctx.Route.RateLimitScope+":"+key, s.rateLimit(ctx.Route.RateLimitScope), s.cfg.RateLimitWindowSeconds)
+	return s.checkRateLimitScope(ctx, ctx.Route.RateLimitScope, key, s.rateLimit(ctx.Route.RateLimitScope))
+}
+
+func (s *Server) checkRateLimitScope(ctx *Context, scope string, key string, limit int) bool {
+	allowed, retryAfter := s.limiter.Allow(scope+":"+key, limit, s.cfg.RateLimitWindowSeconds)
 	if allowed {
 		return true
 	}
@@ -625,9 +653,10 @@ func (s *Server) clientIP(r *http.Request) string {
 				index = 0
 			}
 			host = forwarded[index]
-		} else if realIP := strings.TrimSpace(r.Header.Get("X-Real-IP")); realIP != "" {
-			host = realIP
 		}
+		// X-Real-IP is deliberately ignored: when the proxy does not send
+		// X-Forwarded-For, a client-supplied X-Real-IP would pass through
+		// unchecked and let clients choose their own rate-limit key.
 	}
 	if parsed := net.ParseIP(strings.Trim(host, "[]")); parsed != nil {
 		return parsed.String()
@@ -636,6 +665,17 @@ func (s *Server) clientIP(r *http.Request) string {
 		return "unknown"
 	}
 	return host
+}
+
+// rateLimitClientKey groups IPv6 clients by their /64 network. A single
+// subscriber usually controls a whole /64, so per-address limits would be
+// trivial to bypass by rotating addresses. IPv4 addresses are used as is.
+func rateLimitClientKey(ip string) string {
+	parsed := net.ParseIP(ip)
+	if parsed == nil || parsed.To4() != nil {
+		return ip
+	}
+	return parsed.Mask(net.CIDRMask(64, 128)).String() + "/64"
 }
 
 func forwardedFor(values []string) []string {

@@ -1,15 +1,28 @@
 <script>
+import { WAVE_SPAN, wavePath } from "./waves.js";
+
+const HEIGHT = 220;
+
 export default {
   name: "SeaSwell",
-  props: { tall: Boolean }
+  props: { tall: Boolean },
+  data() {
+    return {
+      span: WAVE_SPAN,
+      height: HEIGHT,
+      layers: [
+        { key: "far", d: wavePath({ level: 92, amplitude: 22, period: 720, floor: HEIGHT }) },
+        { key: "near", d: wavePath({ level: 136, amplitude: 16, period: 480, floor: HEIGHT }) }
+      ]
+    };
+  }
 };
 </script>
 
 <template>
   <div class="swell" :class="{ tall }" aria-hidden="true">
-    <svg viewBox="0 0 2560 220" preserveAspectRatio="none">
-      <path opacity=".12" d="M0 80C220 0 420 130 640 90s420-80 640-10c220-80 420 50 640 10s420-80 640-10V220H0Z" />
-      <path opacity=".14" d="M0 130C200 190 400 50 640 100s440 90 640 30c200 60 400-80 640-30s440 90 640 30V220H0Z" />
+    <svg :viewBox="`0 0 ${span} ${height}`" preserveAspectRatio="none">
+      <path v-for="layer in layers" :key="layer.key" class="wave" :class="layer.key" :d="layer.d" />
     </svg>
   </div>
 </template>

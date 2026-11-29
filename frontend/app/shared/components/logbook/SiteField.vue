@@ -66,8 +66,10 @@ export default {
     />
     <div v-if="showRow" class="row site-answers">
       <span v-if="recent.length" class="soft">{{ $tx("Dived recently:") }}</span>
-      <button v-for="site in recent" :key="site" type="button" class="link site" @click="update(site)">{{ site }}</button>
-      <button v-if="unsaved" type="button" class="link" @click="adding = true">{{ $tx("Save as a new site") }}</button>
+      <UButton v-for="site in recent" :key="site" size="sm" color="neutral" variant="soft" class="site" @click="update(site)">{{
+        site
+      }}</UButton>
+      <UButton v-if="unsaved" size="sm" variant="link" icon="i-lucide-plus" @click="adding = true">{{ $tx("Save as a new site") }}</UButton>
       <p v-if="added" role="status">{{ $tx("{site} added to your sites.", { site: added }) }}</p>
     </div>
     <site-dialog
@@ -83,7 +85,7 @@ export default {
 
 <style>
 .site-answers {
-  gap: 0 24px;
-  padding-top: 4px;
+  gap: 6px 10px;
+  padding-top: 8px;
 }
 </style>

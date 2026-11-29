@@ -575,5 +575,18 @@
   "Invitation is invalid or expired": "Invitation is invalid or expired",
   "Public registration is closed": "Public registration is closed",
   "User account is inactive": "User account is inactive",
-  "Session is no longer valid. Please sign in again.": "Session is no longer valid. Please sign in again."
+  "Session is no longer valid. Please sign in again.": "Session is no longer valid. Please sign in again.",
+  "breathed": "breathed",
+  "Columns": "Columns",
+  "Switch to light mode": "Switch to light mode",
+  "Switch to dark mode": "Switch to dark mode",
+  "This Dive Sync request has expired or was already used. Choose Sign In in Windows Dive Sync to start again.": "This Dive Sync request has expired or was already used. Choose Sign In in Windows Dive Sync to start again.",
+  "Requested": "Requested",
+  "From address": "From address",
+  "App": "App",
+  "If you don't recognise this address or time, choose Not now.": "If you don't recognise this address or time, choose Not now.",
+  "Password is too common; choose a less predictable one": "Password is too common; choose a less predictable one",
+  "New password is too common; choose a less predictable one": "New password is too common; choose a less predictable one",
+  "Password must not be the same as the email address": "Password must not be the same as the email address",
+  "New password must not be the same as the email address": "New password must not be the same as the email address"
 }

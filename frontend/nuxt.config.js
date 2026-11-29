@@ -35,7 +35,9 @@ export default defineNuxtConfig({
   },
   modules: ["@nuxt/ui", "@nuxtjs/i18n"],
   ui: {
-    fonts: false
+    fonts: false,
+    // The app keeps its own light/dark choice (data-theme on <html>); Nuxt UI follows it from styles.css.
+    colorMode: false
   },
   // Bundle the icons Nuxt UI uses instead of fetching them from the public
   // Iconify API at runtime (privacy, offline use and a strict CSP).
@@ -45,11 +47,16 @@ export default defineNuxtConfig({
     clientBundle: {
       scan: true,
       icons: [
+        "lucide:archive",
         "lucide:arrow-down",
+        "lucide:arrow-down-to-line",
+        "lucide:arrow-down-wide-narrow",
         "lucide:arrow-left",
         "lucide:arrow-right",
         "lucide:arrow-up",
+        "lucide:arrow-up-narrow-wide",
         "lucide:arrow-up-right",
+        "lucide:book-open",
         "lucide:check",
         "lucide:chevron-down",
         "lucide:chevron-left",
@@ -59,48 +66,76 @@ export default defineNuxtConfig({
         "lucide:chevrons-right",
         "lucide:circle-alert",
         "lucide:circle-check",
+        "lucide:circle-user",
         "lucide:circle-x",
+        "lucide:columns-3",
         "lucide:copy",
         "lucide:copy-check",
+        "lucide:download",
         "lucide:ellipsis",
         "lucide:eye",
         "lucide:eye-off",
         "lucide:file",
+        "lucide:file-spreadsheet",
+        "lucide:file-text",
         "lucide:folder",
         "lucide:folder-open",
         "lucide:grip-vertical",
         "lucide:hash",
+        "lucide:inbox",
         "lucide:info",
+        "lucide:key-round",
+        "lucide:languages",
         "lucide:lightbulb",
         "lucide:loader-circle",
+        "lucide:lock",
+        "lucide:log-in",
+        "lucide:log-out",
+        "lucide:mail",
+        "lucide:map",
+        "lucide:map-pin",
         "lucide:menu",
         "lucide:minus",
         "lucide:monitor",
         "lucide:moon",
         "lucide:panel-left-close",
         "lucide:panel-left-open",
+        "lucide:paperclip",
+        "lucide:pause",
+        "lucide:pencil",
+        "lucide:play",
         "lucide:plus",
+        "lucide:refresh-cw",
         "lucide:rotate-ccw",
         "lucide:search",
+        "lucide:send",
+        "lucide:sliders-horizontal",
         "lucide:square",
         "lucide:star",
         "lucide:sun",
         "lucide:terminal",
+        "lucide:timer",
+        "lucide:trash-2",
         "lucide:triangle-alert",
         "lucide:upload",
+        "lucide:user",
+        "lucide:user-plus",
+        "lucide:wind",
+        "lucide:wrench",
         "lucide:x"
       ]
     }
   },
   appConfig: {
     ui: {
-      button: {
-        defaultVariants: {
-          color: "neutral",
-          variant: "ghost",
-          size: "md"
-        }
-      }
+      colors: { primary: "sky", neutral: "slate", error: "red" },
+      button: { defaultVariants: { color: "primary", variant: "solid", size: "md" } },
+      input: { slots: { root: "w-full" }, defaultVariants: { size: "lg" } },
+      select: { slots: { base: "w-full" }, defaultVariants: { size: "lg" } },
+      selectMenu: { slots: { base: "w-full" }, defaultVariants: { size: "lg" } },
+      textarea: { slots: { root: "w-full" }, defaultVariants: { size: "lg" } },
+      inputMenu: { slots: { root: "w-full" }, defaultVariants: { size: "lg" } },
+      formField: { slots: { label: "text-muted font-medium" } }
     }
   },
   i18n: {

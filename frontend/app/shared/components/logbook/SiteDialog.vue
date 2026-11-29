@@ -86,19 +86,19 @@ export default {
     @close="$emit('close')"
   >
     <form class="stack" @submit.prevent="submit">
-      <label class="field">{{ $tx("Site name") }}<input v-model="draft.name" /></label>
+      <UFormField :label="$tx('Site name')"><UInput v-model="draft.name" /></UFormField>
       <div class="form">
-        <label class="field">{{ $tx("Location") }}<input v-model="draft.location" :placeholder="$tx('A town, bay or reef')" /></label>
-        <label class="field">{{ $tx("Country") }}<input v-model="draft.country" /></label>
-        <label class="field">{{ $tx("Latitude") }}<input v-model="draft.latitude" inputmode="decimal" /></label>
-        <label class="field">{{ $tx("Longitude") }}<input v-model="draft.longitude" inputmode="decimal" /></label>
+        <UFormField :label="$tx('Location')"><UInput v-model="draft.location" :placeholder="$tx('A town, bay or reef')" /></UFormField>
+        <UFormField :label="$tx('Country')"><UInput v-model="draft.country" /></UFormField>
+        <UFormField :label="$tx('Latitude')"><UInput v-model="draft.latitude" inputmode="decimal" /></UFormField>
+        <UFormField :label="$tx('Longitude')"><UInput v-model="draft.longitude" inputmode="decimal" /></UFormField>
       </div>
       <chart-note :error="error" />
       <div class="row">
-        <button class="btn" type="submit" :disabled="saving">{{ saving ? $tx("Saving…") : $tx("Save site") }}</button>
-        <button type="button" class="link" :disabled="searching" @click="find">
+        <UButton type="submit" :loading="saving">{{ saving ? $tx("Saving…") : $tx("Save site") }}</UButton>
+        <UButton color="neutral" variant="outline" icon="i-lucide-search" :loading="searching" @click="find">
           {{ searching ? $tx("Searching…") : $tx("Find by location") }}
-        </button>
+        </UButton>
       </div>
     </form>
   </chart-dialog>

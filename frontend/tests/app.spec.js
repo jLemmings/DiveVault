@@ -63,7 +63,9 @@ test("renders sign-in and registration, and signs in", async ({ page }) => {
   await gotoAndWait(page);
 
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
-  await expect(page.getByLabel("Language").locator("option")).toHaveText(["English", "Deutsch", "Français"]);
+  await page.getByRole("combobox", { name: "Language" }).click();
+  await expect(page.getByRole("option")).toHaveText(["English", "Deutsch", "Français"]);
+  await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "Create an account" }).click();
   await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
@@ -202,8 +204,9 @@ test("sorts, filters, and pages the logbook", async ({ page }) => {
   await page.getByRole("button", { name: "Max depth" }).click();
   await expect(rows.first()).toContainText("10.0 m");
 
-  await page.locator("summary", { hasText: "All sites" }).click();
-  await page.getByRole("checkbox", { name: "House Reef" }).check();
+  await page.locator(".logbook-tools").getByRole("button", { name: "Site", exact: true }).click();
+  await page.getByRole("option", { name: "House Reef" }).click();
+  await page.keyboard.press("Escape");
   await expect(rows).toHaveCount(6);
   await expect(rows.first()).toContainText("House Reef");
 });
@@ -253,7 +256,8 @@ test("creates a manual dive entry and a site along the way", async ({ page }) =>
   await page.getByLabel("Time underwater, minutes").fill("52");
   await page.getByLabel("Max depth, metres").fill("21.4");
   await page.getByLabel("Water, °C").fill("26");
-  await page.getByLabel("Tank size, litres").selectOption("12");
+  await page.getByRole("combobox", { name: "Tank size, litres" }).click();
+  await page.getByRole("option", { name: "12", exact: true }).click();
   await page.getByLabel("Pressure in, bar").fill("200");
   await page.getByLabel("Pressure out, bar").fill("70");
   await page.getByLabel("Dive site, required").fill("Cathedral");
@@ -408,7 +412,8 @@ test("saves application choices as they change", async ({ page }) => {
   }
   await expect(page.getByRole("heading", { name: "Who can sign in" })).toHaveCount(0);
 
-  await page.getByLabel("Theme").selectOption("dark");
+  await page.getByRole("combobox", { name: "Theme" }).click();
+  await page.getByRole("option", { name: "Night" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -444,10 +449,41 @@ test("approves Dive Sync from the address the Windows app opens", async ({ page 
   await gotoAndWait(page, "/settings/cli-auth/ABC123");
 
   await expect(page.getByRole("button", { name: "Allow Dive Sync" })).toBeVisible();
+  await expect(page.getByText("203.0.113.7")).toBeVisible();
+  await expect(page.getByText("DiveSync/2.0 (Windows)")).toBeVisible();
   expect(approval).toBeUndefined();
   await page.getByRole("button", { name: "Allow Dive Sync" }).click();
   await expect(page.getByText(/Dive Sync is allowed/)).toBeVisible();
   expect(approval).toEqual({ body: { code: "ABC123" }, authorization: "Bearer playwright-token" });
+});
+
+test("does not offer to approve an expired Dive Sync request", async ({ page }) => {
+  await installAppMocks(page);
+  await page.route("**/api/cli-auth/request**", async (route) => {
+    await route.fulfill({
+      status: 404,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "CLI auth request not found or expired" })
+    });
+  });
+  await gotoAndWait(page, "/settings/cli-auth/EXPIRED");
+
+  await expect(page.getByText(/This Dive Sync request has expired/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Allow Dive Sync" })).toHaveCount(0);
+});
+
+test("signing out revokes the session on the server", async ({ page }) => {
+  await installAppMocks(page);
+  let logout;
+  await page.route("**/api/auth/logout", async (route) => {
+    logout = { method: route.request().method(), authorization: route.request().headers().authorization };
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify({ signed_out: true }) });
+  });
+  await gotoAndWait(page, "/settings");
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect.poll(() => logout).toEqual({ method: "POST", authorization: "Bearer playwright-token" });
+  expect(await page.evaluate(() => Object.keys(window.localStorage).filter((key) => /token/i.test(key)))).toEqual([]);
 });
 
 test("previews a Subsurface file before importing it", async ({ page }) => {

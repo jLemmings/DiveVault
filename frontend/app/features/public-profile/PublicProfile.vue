@@ -13,13 +13,12 @@ import TideLine from "~/shared/components/chart/TideLine.vue";
 import SeaSwell from "~/shared/components/chart/SeaSwell.vue";
 import HangingDives from "~/shared/components/chart/HangingDives.vue";
 import SiteChart from "~/shared/components/chart/SiteChart.vue";
-import ChartLink from "~/shared/components/ChartLink.vue";
 
 const FIRST_LINES = 20;
 
 export default {
   name: "PublicProfileView",
-  components: { DiveDetailView, BrandMark, TideLine, SeaSwell, HangingDives, SiteChart, ChartLink },
+  components: { DiveDetailView, BrandMark, TideLine, SeaSwell, HangingDives, SiteChart },
   props: { slug: { type: String, default: "" } },
   data() {
     return {
@@ -35,6 +34,16 @@ export default {
     };
   },
   computed: {
+    publicColumns() {
+      const numeric = { class: { th: "text-right", td: "text-right" } };
+      return [
+        { id: "date", header: this.$tx("Date") },
+        { id: "site", header: this.$tx("Site") },
+        { id: "place", header: this.$tx("Location") },
+        { id: "depth", header: this.$tx("Max depth"), meta: numeric },
+        { id: "time", header: this.$tx("Time"), meta: numeric }
+      ];
+    },
     selectedDive() {
       return this.dives.find((dive) => String(dive.id) === String(this.selectedId)) || null;
     },
@@ -110,8 +119,8 @@ export default {
   <div class="app public">
     <sea-swell />
     <header class="land spread public-top">
-      <chart-link class="brand" :to="paths.logbook"><brand-mark />DiveVault</chart-link>
-      <chart-link class="link" :to="paths.logbook">{{ $tx("Sign in") }}</chart-link>
+      <ULink raw class="brand" :to="paths.logbook"><brand-mark />DiveVault</ULink>
+      <UButton color="neutral" variant="outline" icon="i-lucide-log-in" :to="paths.logbook">{{ $tx("Sign in") }}</UButton>
     </header>
     <main>
       <template v-if="loading || error">
@@ -144,38 +153,44 @@ export default {
           <section class="pad stack public-log">
             <div class="row between">
               <h2 class="h2">{{ $tx("Logbook") }}</h2>
-              <button v-if="hasPositions" type="button" class="link" :aria-expanded="chartShown" @click="chartShown = !chartShown">
+              <UButton
+                v-if="hasPositions"
+                color="neutral"
+                variant="outline"
+                :icon="chartShown ? 'i-lucide-eye-off' : 'i-lucide-map'"
+                :aria-expanded="chartShown"
+                @click="chartShown = !chartShown"
+              >
                 {{ chartShown ? $tx("Hide the chart of sites") : $tx("Show the chart of sites") }}
-              </button>
+              </UButton>
             </div>
             <site-chart v-if="chartShown" :sites="sites" :selected-key="selectedSite" @select="selectedSite = $event" />
-            <div class="scroll">
-              <table class="log folds">
-                <thead>
-                  <tr>
-                    <th>{{ $tx("Date") }}</th>
-                    <th>{{ $tx("Site") }}</th>
-                    <th>{{ $tx("Location") }}</th>
-                    <th class="n">{{ $tx("Max depth") }}</th>
-                    <th class="n">{{ $tx("Time") }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="dive in lines" :key="dive.id" class="open" @click="openRow($event, dive.id)">
-                    <td>{{ longDate(dive.started_at) }}</td>
-                    <td class="site">
-                      <button type="button" class="public-site" @click="open(dive.id)">{{ siteOf(dive) || $tx("No site") }}</button>
-                    </td>
-                    <td :data-label="place(dive) ? $tx('Location') : undefined">{{ place(dive) }}</td>
-                    <td class="n" :data-label="$tx('Max depth')">{{ metres(maxDepthOf(dive)) }}</td>
-                    <td class="n" :data-label="$tx('Time')">{{ minutes(dive.duration_seconds) }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <button v-if="lines.length < dives.length" type="button" class="link" @click="allShown = true">
+            <UTable
+              class="card flush public-table"
+              :data="lines"
+              :columns="publicColumns"
+              :ui="{ base: 'folds' }"
+              :on-select="(event, row) => openRow(event, row.original.id)"
+            >
+              <template #date-cell="{ row }">{{ longDate(row.original.started_at) }}</template>
+              <template #site-cell="{ row }">
+                <UButton color="neutral" variant="link" class="public-site site p-0" @click="open(row.original.id)">
+                  {{ siteOf(row.original) || $tx("No site") }}
+                </UButton>
+              </template>
+              <template #place-cell="{ row }">
+                <span v-if="place(row.original)" class="phone-label">{{ $tx("Location") }}</span>{{ place(row.original) }}
+              </template>
+              <template #depth-cell="{ row }">
+                <span class="phone-label">{{ $tx("Max depth") }}</span>{{ metres(maxDepthOf(row.original)) }}
+              </template>
+              <template #time-cell="{ row }">
+                <span class="phone-label">{{ $tx("Time") }}</span>{{ minutes(row.original.duration_seconds) }}
+              </template>
+            </UTable>
+            <UButton v-if="lines.length < dives.length" color="neutral" variant="outline" class="self-start" @click="allShown = true">
               {{ $tx("Show all {count} dives", { count: dives.length }) }}
-            </button>
+            </UButton>
           </section>
         </template>
       </template>

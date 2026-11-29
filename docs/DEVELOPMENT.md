@@ -29,12 +29,18 @@ Install Docker and the VS Code Dev Containers extension, then open the repositor
 and run **Dev Containers: Reopen in Container**. The container includes Node 24
 and Go 1.27.1; initial setup runs `npm ci` and downloads the Go modules.
 
-Run **Tasks: Run Task → dev: start all** to start the frontend and backend in
+Run `.devcontainer/dev.sh` in the container terminal to start the frontend and
+backend together with hot reloading: Nuxt reloads frontend changes, and the
+script rebuilds and restarts the API when Go code, `go.mod`/`go.sum` or `.env`
+change (a failed build keeps the previous API running). Ctrl+C stops both. Set
+`PORT` or `FRONTEND_PORT` to use other ports.
+
+Alternatively, run **Tasks: Run Task → dev: start all** to start the frontend and backend in
 separate terminals within the same development container. Open
 <http://localhost:3000> for the app; the API is forwarded on port 8000.
 Nuxt proxies API requests to the backend inside the container.
 Stop either server with Ctrl+C in its terminal, or use **Tasks: Terminate Task**.
-Restart the backend task after changing Go code; Nuxt reloads frontend changes.
+With the tasks, restart the backend task after changing Go code; Nuxt reloads frontend changes.
 When the repository is mounted from Windows, file-change events don't reach the
 container, so `frontend/nuxt.config.js` switches the watchers to polling and changes
 can take a second or two to show. Edits to `nuxt.config.js` or `.env` are not
@@ -149,23 +155,27 @@ Common runtime settings include:
 - `STARTUP_MIGRATIONS`
 - `FRONTEND_DIR`
 - `VITE_API_PROXY_TARGET`
-- `TRUST_FORWARDED_HEADERS` / `TRUSTED_PROXY_HOPS` — only enable behind a reverse proxy. The client address is taken from the `X-Forwarded-For` entry appended by the outermost trusted proxy, so client-supplied entries cannot bypass rate limits.
-- `RATE_LIMIT_LOGIN_PER_WINDOW`, `RATE_LIMIT_REGISTER_PER_WINDOW`, `RATE_LIMIT_PUBLIC_PER_WINDOW` (per client IP) and `RATE_LIMIT_GEOCODE_PER_WINDOW` (per user). Limits are kept in memory per backend instance.
+- `TRUST_FORWARDED_HEADERS` / `TRUSTED_PROXY_HOPS` — only enable behind a reverse proxy. The client address is taken from the `X-Forwarded-For` entry appended by the outermost trusted proxy, so client-supplied entries cannot bypass rate limits. `X-Real-IP` is never trusted; make sure your proxy sends `X-Forwarded-For`.
+- `RATE_LIMIT_LOGIN_PER_WINDOW`, `RATE_LIMIT_REGISTER_PER_WINDOW`, `RATE_LIMIT_PUBLIC_PER_WINDOW` (per client address; IPv6 clients are grouped by /64 network), `RATE_LIMIT_LOGIN_PER_ACCOUNT_PER_WINDOW` (per email address, from any client) and `RATE_LIMIT_GEOCODE_PER_WINDOW` (per user). Limits are kept in memory per backend instance. When the limiter tracks 100,000 live clients it refuses new ones until windows expire instead of resetting existing counters.
+- `DEMO_MODE` — signs everyone in as a public `admin` account. Only use it with a dedicated database: the backend refuses to start in demo mode against an instance that already has accounts not created by demo mode.
 - `NOMINATIM_MIN_INTERVAL_MS` — minimum spacing between upstream geocoding requests (default 1000 ms, matching the public Nominatim usage policy).
 - `CLI_AUTH_REQUIRE_POLL_TOKEN` — see Desktop Sync Login below.
 - `LOG_FORMAT` — `text` (default) or `json`. Static asset and health requests are logged at debug level.
 
-Prometheus metrics are exposed at `/metrics` when metrics are enabled. Route labels are bounded: unmatched paths are reported as `unmatched`.
+Prometheus metrics are exposed at `/metrics` when `METRICS_ENABLED=enabled`. Route labels are bounded: unmatched paths are reported as `unmatched`. The endpoint is unauthenticated, so do not expose it publicly: block `/metrics` at your reverse proxy or ingress and let only your Prometheus scraper reach the backend port directly.
 
 ## Security Model
 
 - Browser sessions are HS256 JWTs sent in the `Authorization` header only; cookies are not accepted for authentication.
 - Every authenticated request re-checks the user in the database: deleted or deactivated users are rejected immediately, and role/email come from the database rather than token claims.
 - `auth_users.token_version` is embedded in session tokens. Changing a password, email, role or activation state bumps it, which revokes all existing sessions and desktop sync tokens for that user. A password change returns a fresh token for the current browser.
-- Desktop sync tokens and invite tokens are stored as SHA-256 digests.
+- Signing out revokes the browser session on the server (`POST /api/auth/logout`), so a copied token stops working before it expires. Revocations are kept until the token would have expired.
+- Desktop sync tokens and invite tokens are stored as SHA-256 digests. A desktop sync token is only generated when the desktop client collects it, so its plaintext is never stored. The approval page shows the address, app and time of the request so users can spot requests they did not start.
+- Passwords are hashed with scrypt (N=2^15, r=8, p=3; the parameters are stored with each hash). Older hashes are upgraded on the next successful login. Passwords must be 8–1024 characters, must not be on a built-in list of common passwords and must not equal the email address. At most four hashes are computed at once to bound memory use.
+- Request bodies must arrive within `REQUEST_TIMEOUT_SECONDS`, so slow uploads cannot hold connections open indefinitely.
 - Internal errors are logged server-side; clients receive a generic `Service temporarily unavailable` message.
 - API responses carry `Content-Security-Policy: default-src 'none'`. Generated HTML pages get a strict policy that allows the hashes of Nuxt's inline bootstrap scripts, self-hosted fonts and the map tile origin. HSTS is sent when the request arrived over TLS (directly or via a trusted proxy).
-- The public profile endpoint only returns the diver name, sharing settings and published dives without user ids, raw import data or device fingerprints.
+- The public profile endpoint only returns the diver name, sharing settings and published dives without user ids, raw import data, device fingerprints or the equipment used. Published dives do include what the public dive page shows: site and position, buddy, guide, notes and conditions.
 
 ## Resetting A Password
 
