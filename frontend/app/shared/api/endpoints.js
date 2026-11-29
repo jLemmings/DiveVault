@@ -3,6 +3,7 @@ const API = "/api";
 export const API_ENDPOINTS = {
   authInvitations: `${API}/auth/invitations`,
   authLogin: `${API}/auth/login`,
+  authLogout: `${API}/auth/logout`,
   authMe: `${API}/auth/me`,
   authPassword: `${API}/auth/password`,
   authRegister: `${API}/auth/register`,
@@ -31,6 +32,10 @@ export function authStatusUrl(query = "") {
 
 export function cliAuthApproveUrl() {
   return API_ENDPOINTS.cliAuthApprove;
+}
+
+export function cliAuthRequestUrl(code) {
+  return `${API_ENDPOINTS.cliAuthRequest}?code=${encodeURIComponent(code)}`;
 }
 
 export function diveLogbookUrl(diveId) {

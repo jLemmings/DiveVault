@@ -575,5 +575,18 @@
   "Invitation is invalid or expired": "Die Einladung ist ungültig oder abgelaufen",
   "Public registration is closed": "Die Registrierung ist geschlossen",
   "User account is inactive": "Dieses Konto ist deaktiviert",
-  "Session is no longer valid. Please sign in again.": "Die Sitzung ist abgelaufen. Melde dich erneut an."
+  "Session is no longer valid. Please sign in again.": "Die Sitzung ist abgelaufen. Melde dich erneut an.",
+  "breathed": "geatmet",
+  "Columns": "Spalten",
+  "Switch to light mode": "Zum hellen Modus wechseln",
+  "Switch to dark mode": "Zum dunklen Modus wechseln",
+  "This Dive Sync request has expired or was already used. Choose Sign In in Windows Dive Sync to start again.": "Diese Dive-Sync-Anfrage ist abgelaufen oder wurde bereits verwendet. Wähle in Windows Dive Sync erneut Anmelden.",
+  "Requested": "Angefragt",
+  "From address": "Von Adresse",
+  "App": "App",
+  "If you don't recognise this address or time, choose Not now.": "Wenn du diese Adresse oder Uhrzeit nicht erkennst, wähle Nicht jetzt.",
+  "Password is too common; choose a less predictable one": "Das Passwort ist zu verbreitet; wähle ein weniger vorhersehbares.",
+  "New password is too common; choose a less predictable one": "Das neue Passwort ist zu verbreitet; wähle ein weniger vorhersehbares.",
+  "Password must not be the same as the email address": "Das Passwort darf nicht der E-Mail-Adresse entsprechen.",
+  "New password must not be the same as the email address": "Das neue Passwort darf nicht der E-Mail-Adresse entsprechen."
 }

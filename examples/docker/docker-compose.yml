@@ -4,7 +4,8 @@ services:
     environment:
       POSTGRES_DB: dive
       POSTGRES_USER: dive
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dive}
+      # Required. Generate with: openssl rand -hex 24
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD to a random database password}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 10s
@@ -23,7 +24,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://dive:${POSTGRES_PASSWORD:-dive}@postgres:5432/dive
+      DATABASE_URL: postgresql://dive:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/dive
     command: ["/app/divevault", "migrate"]
     restart: "no"
 
@@ -35,7 +36,7 @@ services:
       migrate:
         condition: service_completed_successfully
     environment:
-      DATABASE_URL: postgresql://dive:${POSTGRES_PASSWORD:-dive}@postgres:5432/dive
+      DATABASE_URL: postgresql://dive:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/dive
       HOST: 0.0.0.0
       PORT: 8000
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8000}

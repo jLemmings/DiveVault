@@ -91,6 +91,9 @@ func readPassword(options resetPasswordOptions, stdin io.Reader) (password strin
 	if len(password) > maxPasswordLength {
 		return "", false, fmt.Errorf("password must be at most %d characters", maxPasswordLength)
 	}
+	if problem := auth.PasswordProblem(password, options.email); problem != "" {
+		return "", false, errors.New(strings.ToLower(problem[:1]) + problem[1:])
+	}
 	return password, false, nil
 }
 

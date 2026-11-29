@@ -48,14 +48,17 @@ type Config struct {
 	RateLimitBackupImportPerWindow int
 	RateLimitDiveUploadPerWindow   int
 	RateLimitLoginPerWindow        int
-	RateLimitRegisterPerWindow     int
-	RateLimitGeocodePerWindow      int
-	RateLimitPublicPerWindow       int
-	NominatimMinIntervalMillis     int
-	CLIAuthRequirePollToken        bool
-	Metrics                        string
-	LogLevel                       slog.Level
-	LogFormat                      string
+	// RateLimitLoginPerAccountPerWindow limits login attempts per email
+	// address, independent of the client address.
+	RateLimitLoginPerAccountPerWindow int
+	RateLimitRegisterPerWindow        int
+	RateLimitGeocodePerWindow         int
+	RateLimitPublicPerWindow          int
+	NominatimMinIntervalMillis        int
+	CLIAuthRequirePollToken           bool
+	Metrics                           string
+	LogLevel                          slog.Level
+	LogFormat                         string
 }
 
 // DefaultJWTSecret is the placeholder secret shipped in examples. It is only
@@ -105,6 +108,7 @@ func Load(args []string) (Config, error) {
 	fs.IntVar(&cfg.RateLimitBackupImportPerWindow, "rate-limit-backup-import-per-window", envInt("RATE_LIMIT_BACKUP_IMPORT_PER_WINDOW", 10), "Backup import rate limit")
 	fs.IntVar(&cfg.RateLimitDiveUploadPerWindow, "rate-limit-dive-upload-per-window", envInt("RATE_LIMIT_DIVE_UPLOAD_PER_WINDOW", 120), "Dive upload rate limit")
 	fs.IntVar(&cfg.RateLimitLoginPerWindow, "rate-limit-login-per-window", envInt("RATE_LIMIT_LOGIN_PER_WINDOW", 10), "Login rate limit")
+	fs.IntVar(&cfg.RateLimitLoginPerAccountPerWindow, "rate-limit-login-per-account-per-window", envInt("RATE_LIMIT_LOGIN_PER_ACCOUNT_PER_WINDOW", 10), "Login rate limit per account")
 	fs.IntVar(&cfg.RateLimitRegisterPerWindow, "rate-limit-register-per-window", envInt("RATE_LIMIT_REGISTER_PER_WINDOW", 5), "Registration rate limit")
 	fs.IntVar(&cfg.RateLimitGeocodePerWindow, "rate-limit-geocode-per-window", envInt("RATE_LIMIT_GEOCODE_PER_WINDOW", 30), "Geocode search rate limit per user")
 	fs.IntVar(&cfg.RateLimitPublicPerWindow, "rate-limit-public-per-window", envInt("RATE_LIMIT_PUBLIC_PER_WINDOW", 60), "Public profile rate limit")

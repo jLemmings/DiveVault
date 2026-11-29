@@ -17,6 +17,7 @@
   { "method": "PUT", "path": "/api/auth/password" },
   { "method": "POST", "path": "/api/auth/register" },
   { "method": "POST", "path": "/api/auth/login" },
+  { "method": "POST", "path": "/api/auth/logout" },
   { "method": "POST", "path": "/api/auth/invitations" },
   { "method": "GET", "path": "/api/users" },
   { "method": "POST", "path": "/api/users" },

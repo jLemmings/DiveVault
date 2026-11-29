@@ -22,8 +22,8 @@ func TestMinimalPDFIsValidEnoughForReaders(t *testing.T) {
 func TestAttachmentFilenameSanitizesUnsafeNames(t *testing.T) {
 	cases := map[string]string{
 		" divevault export.csv ": "divevault-export.csv",
-		"../backup.zip":         "backup.zip",
-		"***":                   "download",
+		"../backup.zip":          "backup.zip",
+		"***":                    "download",
 	}
 	for input, expected := range cases {
 		if got := AttachmentFilename(input); got != expected {

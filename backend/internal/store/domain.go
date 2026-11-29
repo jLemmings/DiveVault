@@ -399,7 +399,37 @@ func publicDive(dive Dive) Dive {
 	dive.RawDataB64 = ""
 	dive.ImportPayload = nil
 	dive.Samples = nil
+	dive.Fields = publicDiveFields(dive.Fields)
 	return dive
+}
+
+// privateLogbookFields are logbook entries the public dive view never shows:
+// the equipment used, including serial numbers in older snapshots.
+var privateLogbookFields = []string{"equipment_ids", "equipment_snapshot"}
+
+// publicDiveFields returns a copy of fields without private logbook entries.
+func publicDiveFields(fields map[string]any) map[string]any {
+	if fields == nil {
+		return nil
+	}
+	copied := make(map[string]any, len(fields))
+	for key, value := range fields {
+		copied[key] = value
+	}
+	for _, key := range privateLogbookFields {
+		delete(copied, key)
+	}
+	if logbook, ok := fields["logbook"].(map[string]any); ok {
+		publicLogbook := make(map[string]any, len(logbook))
+		for key, value := range logbook {
+			publicLogbook[key] = value
+		}
+		for _, key := range privateLogbookFields {
+			delete(publicLogbook, key)
+		}
+		copied["logbook"] = publicLogbook
+	}
+	return copied
 }
 
 func replaceProfileCollection(ctx context.Context, tx pgx.Tx, table string, idColumn string, userID string, entries []any, columns []string) error {

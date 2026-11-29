@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -28,9 +29,12 @@ func TestNormalizeBearerToken(t *testing.T) {
 
 func TestVerifyPasswordAcceptsScryptHash(t *testing.T) {
 	salt := []byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}
-	hash, err := hashPasswordWithSalt("password123", salt)
+	hash, err := hashPasswordWithSalt("password123", salt, currentScryptParams)
 	if err != nil {
 		t.Fatalf("hash password: %v", err)
+	}
+	if !strings.HasPrefix(hash, "scrypt$ln=15,r=8,p=3$") {
+		t.Fatalf("hash does not record its parameters: %s", hash)
 	}
 	if !VerifyPassword("password123", hash) {
 		t.Fatalf("expected scrypt hash to verify")
@@ -38,13 +42,61 @@ func TestVerifyPasswordAcceptsScryptHash(t *testing.T) {
 	if VerifyPassword("wrong", hash) {
 		t.Fatalf("expected wrong password to fail")
 	}
+	if NeedsRehash(hash) {
+		t.Fatalf("current hash should not need a rehash")
+	}
+}
+
+func TestVerifyPasswordAcceptsLegacyHashAndFlagsRehash(t *testing.T) {
+	// Pre-parameter format: scrypt$<salt>$<key>, implicitly N=2^14, r=8, p=1.
+	salt := []byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}
+	key, err := scryptKey("password123", salt, scryptParams{logN: 14, r: 8, p: 1}, 64)
+	if err != nil {
+		t.Fatalf("derive key: %v", err)
+	}
+	legacy := "scrypt$" + hex.EncodeToString(salt) + "$" + hex.EncodeToString(key)
+	if !VerifyPassword("password123", legacy) {
+		t.Fatalf("expected legacy hash to verify")
+	}
+	if VerifyPassword("wrong", legacy) {
+		t.Fatalf("expected wrong password to fail against legacy hash")
+	}
+	if !NeedsRehash(legacy) {
+		t.Fatalf("legacy hash must be flagged for rehash")
+	}
 }
 
 func TestVerifyPasswordRejectsMalformedHashes(t *testing.T) {
-	for _, hash := range []string{"", "bcrypt$hash", "scrypt$badhex$digest", "scrypt$00", "scrypt$00$badhex"} {
+	for _, hash := range []string{
+		"", "bcrypt$hash", "scrypt$badhex$digest", "scrypt$00", "scrypt$00$badhex",
+		"scrypt$ln=15,r=8$00$00", "scrypt$ln=30,r=8,p=1$00$00", "scrypt$ln=15,r=8,p=1,x=1$00$00", "scrypt$a$b$c$d",
+	} {
 		if VerifyPassword("password123", hash) {
 			t.Fatalf("expected malformed hash %q to fail", hash)
 		}
+		if NeedsRehash(hash) {
+			t.Fatalf("malformed hash %q must not be flagged for rehash", hash)
+		}
+	}
+}
+
+func TestPasswordProblem(t *testing.T) {
+	cases := map[string]bool{
+		"short":                   false,
+		"password123":             false,
+		"Password123":             false,
+		"diver@example.test":      false,
+		"diver-example":           true,
+		"correct horse battery":   true,
+		strings.Repeat("a", 1025): false,
+	}
+	for password, acceptable := range cases {
+		if got := PasswordProblem(password, "diver@example.test") == ""; got != acceptable {
+			t.Fatalf("PasswordProblem(%q) acceptable=%v, expected %v", password, got, acceptable)
+		}
+	}
+	if PasswordProblem("diverdiver", "diverdiver@example.test") == "" {
+		t.Fatalf("password equal to the email local part must be rejected")
 	}
 }
 

@@ -34,8 +34,18 @@ func (l *fixedWindowLimiter) Allow(key string, limit int, windowSeconds int) (bo
 	now := time.Now()
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.sweepLocked(now, window)
-	entry := l.windows[key]
+	entry, exists := l.windows[key]
+	if !exists {
+		l.sweepLocked(now, window)
+		if len(l.windows) >= maxRateLimitKeys {
+			// Still full of live windows: refuse new keys until windows
+			// expire. Resetting instead would let a key-spraying client wipe
+			// every other client's counters, including failed-login counts.
+			return false, max(1, int(l.nextExpiryLocked(now).Seconds()))
+		}
+	} else if now.Sub(l.lastSweep) >= window {
+		l.sweepLocked(now, window)
+	}
 	if entry.ResetAt.IsZero() || !now.Before(entry.ResetAt) {
 		entry = rateWindow{ResetAt: now.Add(window)}
 	}
@@ -48,7 +58,7 @@ func (l *fixedWindowLimiter) Allow(key string, limit int, windowSeconds int) (bo
 }
 
 // sweepLocked drops expired windows at most once per window, or immediately
-// when the map grows past maxRateLimitKeys.
+// when the map has grown to maxRateLimitKeys.
 func (l *fixedWindowLimiter) sweepLocked(now time.Time, window time.Duration) {
 	if len(l.windows) < maxRateLimitKeys && now.Sub(l.lastSweep) < window {
 		return
@@ -59,10 +69,17 @@ func (l *fixedWindowLimiter) sweepLocked(now time.Time, window time.Duration) {
 			delete(l.windows, key)
 		}
 	}
-	if len(l.windows) >= maxRateLimitKeys {
-		// Still full of live windows: reset rather than grow without bound.
-		l.windows = map[string]rateWindow{}
+}
+
+// nextExpiryLocked returns how long until the earliest live window expires.
+func (l *fixedWindowLimiter) nextExpiryLocked(now time.Time) time.Duration {
+	next := time.Duration(0)
+	for _, entry := range l.windows {
+		if wait := entry.ResetAt.Sub(now); next == 0 || wait < next {
+			next = wait
+		}
 	}
+	return next
 }
 
 func (l *fixedWindowLimiter) size() int {

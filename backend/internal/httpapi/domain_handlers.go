@@ -350,7 +350,7 @@ func handleCSVImportPost(ctx *Context) {
 	for _, payload := range payloads {
 		ok, err := ctx.Server.db.InsertDiveRecord(ctx.Request.Context(), ctx.PrincipalID, payload)
 		if err != nil {
-			ctx.JSON(http.StatusBadRequest, map[string]string{"error": err.Error(), "summary": ""})
+			ctx.Fail(err)
 			return
 		}
 		if ok {

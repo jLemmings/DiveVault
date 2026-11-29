@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -72,6 +73,11 @@ type CLIAuthRequest struct {
 	TokenExpiresAt *int64  `json:"token_expires_at"`
 	UserID         *string `json:"user_id"`
 	Email          *string `json:"email"`
+	// RequesterIP and RequesterUserAgent describe the client that started
+	// the request, so the approving user can spot a request they did not
+	// start themselves (device-code phishing).
+	RequesterIP        string `json:"requester_ip"`
+	RequesterUserAgent string `json:"requester_user_agent"`
 }
 
 func (db *DB) GetAuthInstanceSettings(ctx context.Context) (AuthSettings, error) {
@@ -285,13 +291,52 @@ func (db *DB) UpdateAuthUserLastLogin(ctx context.Context, userID string) error 
 	return err
 }
 
+// UpgradeAuthUserPasswordHash replaces a password hash with a stronger hash
+// of the same password. Unlike UpdateAuthUser it does not bump the token
+// version: the credentials did not change, so sessions stay valid. The update
+// only applies when the stored hash is still oldHash.
+func (db *DB) UpgradeAuthUserPasswordHash(ctx context.Context, userID string, oldHash string, newHash string) error {
+	_, err := db.pool.Exec(ctx, "UPDATE auth_users SET password_hash=$1 WHERE id=$2 AND password_hash=$3", cleanText(newHash), cleanText(userID), cleanText(oldHash))
+	return err
+}
+
+// RevokeSession records that a browser session id was signed out. The entry
+// is kept until the session token would have expired anyway.
+func (db *DB) RevokeSession(ctx context.Context, sessionID string, userID string, expiresAt int64) error {
+	_, err := db.pool.Exec(ctx, `
+        INSERT INTO auth_revoked_sessions(session_id, user_id, expires_at)
+        VALUES ($1, $2, $3)
+        ON CONFLICT (session_id) DO NOTHING
+    `, cleanText(sessionID), cleanText(userID), expiresAt)
+	return err
+}
+
+// IsSessionRevoked reports whether a browser session id was signed out.
+func (db *DB) IsSessionRevoked(ctx context.Context, sessionID string) (bool, error) {
+	var exists int
+	err := db.pool.QueryRow(ctx, "SELECT 1 FROM auth_revoked_sessions WHERE session_id=$1", cleanText(sessionID)).Scan(&exists)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func (db *DB) DeleteAuthUser(ctx context.Context, userID string) (bool, error) {
 	tag, err := db.pool.Exec(ctx, "DELETE FROM auth_users WHERE id=$1", cleanText(userID))
 	return tag.RowsAffected() > 0, err
 }
 
+// DemoAdminUserID is the fixed id of the account DEMO_MODE signs in as.
+const DemoAdminUserID = "user_demoadmin"
+
+// ErrDemoModeOnRealInstance is returned when DEMO_MODE is enabled against a
+// database that already belongs to a real (non-demo) instance.
+var ErrDemoModeOnRealInstance = errors.New("DEMO_MODE refuses to start: this database already has accounts that were not created by demo mode; demo mode would make a publicly known login the instance owner. Use a separate database for demos")
+
+// EnsureDemoAdmin creates (or resets) the demo administrator and makes it the
+// instance owner. It refuses to touch an instance that was set up without
+// demo mode, because the demo credentials are public.
 func (db *DB) EnsureDemoAdmin(ctx context.Context) error {
-	const demoAdminUserID = "user_demoadmin"
 	const demoAdminUsername = "admin"
 	const demoAdminPasswordHash = "scrypt$000102030405060708090a0b0c0d0e0f$39e0e8ec42ae38fa261d39c6fbf3caaacc6647921c33a54c99770f5ba0283d90685177b5ff7cbb13a56671fd3f74ebaf442667cdaab09a4a60385cec2980c231"
 	tx, err := db.pool.Begin(ctx)
@@ -300,7 +345,32 @@ func (db *DB) EnsureDemoAdmin(ctx context.Context) error {
 	}
 	defer tx.Rollback(ctx)
 	now := nowISO()
-	if _, err := tx.Exec(ctx, "DELETE FROM auth_users WHERE email=$1 AND id<>$2", demoAdminUsername, demoAdminUserID); err != nil {
+	if _, err := tx.Exec(ctx, `
+        INSERT INTO auth_instance_settings(singleton, initialized, public_registration_enabled, owner_user_id, updated_at)
+        VALUES (TRUE, FALSE, FALSE, NULL, $1)
+        ON CONFLICT (singleton) DO NOTHING
+    `, now); err != nil {
+		return err
+	}
+	var demoInstance bool
+	var ownerUserID string
+	if err := tx.QueryRow(ctx, `
+        SELECT demo_instance, COALESCE(owner_user_id, '')
+        FROM auth_instance_settings WHERE singleton=TRUE FOR UPDATE
+    `).Scan(&demoInstance, &ownerUserID); err != nil {
+		return err
+	}
+	var otherUsers int
+	if err := tx.QueryRow(ctx, "SELECT COUNT(*) FROM auth_users WHERE id<>$1", DemoAdminUserID).Scan(&otherUsers); err != nil {
+		return err
+	}
+	// Instances set up by demo mode before demo_instance existed are
+	// recognised by their owner.
+	isDemoInstance := demoInstance || ownerUserID == DemoAdminUserID
+	if otherUsers > 0 && !isDemoInstance {
+		return ErrDemoModeOnRealInstance
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM auth_users WHERE email=$1 AND id<>$2", demoAdminUsername, DemoAdminUserID); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `
@@ -314,18 +384,14 @@ func (db *DB) EnsureDemoAdmin(ctx context.Context) error {
             role=excluded.role,
             is_active=TRUE,
             updated_at=excluded.updated_at
-    `, demoAdminUserID, demoAdminUsername, demoAdminPasswordHash, now); err != nil {
+    `, DemoAdminUserID, demoAdminUsername, demoAdminPasswordHash, now); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `
-        INSERT INTO auth_instance_settings(singleton, initialized, public_registration_enabled, owner_user_id, updated_at)
-        VALUES (TRUE, TRUE, FALSE, $1, $2)
-        ON CONFLICT (singleton) DO UPDATE SET
-            initialized=TRUE,
-            public_registration_enabled=FALSE,
-            owner_user_id=excluded.owner_user_id,
-            updated_at=excluded.updated_at
-    `, demoAdminUserID, now); err != nil {
+        UPDATE auth_instance_settings
+        SET initialized=TRUE, demo_instance=TRUE, public_registration_enabled=FALSE, owner_user_id=$1, updated_at=$2
+        WHERE singleton=TRUE
+    `, DemoAdminUserID, now); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -409,28 +475,34 @@ func (db *DB) CreateAuthUserFromInvite(ctx context.Context, inviteToken string, 
 // CreateCLIAuthRequest stores a desktop sync request. The code is shown to
 // the user (and appears in the approval URL); the poll token is a secret
 // only the desktop client knows and is required to collect the sync token.
-func (db *DB) CreateCLIAuthRequest(ctx context.Context, code string, pollToken string, requestTTLSeconds int, now int64) (CLIAuthRequest, error) {
-	entry := CLIAuthRequest{Code: code, PollToken: pollToken, Status: "pending", CreatedAt: now, ExpiresAt: now + int64(max(requestTTLSeconds, 1))}
+func (db *DB) CreateCLIAuthRequest(ctx context.Context, code string, pollToken string, requesterIP string, requesterUserAgent string, requestTTLSeconds int, now int64) (CLIAuthRequest, error) {
+	entry := CLIAuthRequest{
+		Code: code, PollToken: pollToken, Status: "pending", CreatedAt: now, ExpiresAt: now + int64(max(requestTTLSeconds, 1)),
+		RequesterIP: truncateText(cleanText(requesterIP), 64), RequesterUserAgent: truncateText(cleanText(requesterUserAgent), 256),
+	}
 	_, err := db.pool.Exec(ctx, `
-        INSERT INTO cli_sync_auth_requests(code, status, created_at, expires_at, poll_token_hash)
-        VALUES ($1, $2, $3, $4, $5)
-    `, entry.Code, entry.Status, entry.CreatedAt, entry.ExpiresAt, hashSecret(pollToken))
+        INSERT INTO cli_sync_auth_requests(code, status, created_at, expires_at, poll_token_hash, requester_ip, requester_user_agent)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `, entry.Code, entry.Status, entry.CreatedAt, entry.ExpiresAt, hashSecret(pollToken), entry.RequesterIP, entry.RequesterUserAgent)
 	return entry, err
 }
 
-// GetCLIAuthRequestStatus returns the state of a desktop sync request. The
-// approved sync token is released exactly once, and only to a caller that
-// presents the poll token (unless requirePollToken is false for legacy
-// clients). Approver identity is only disclosed to the same caller.
-func (db *DB) GetCLIAuthRequestStatus(ctx context.Context, code string, pollToken string, requirePollToken bool, now int64) (*CLIAuthRequest, error) {
+// GetCLIAuthRequestStatus returns the state of a desktop sync request. Once a
+// request is approved, the first caller presenting the poll token (or any
+// caller when requirePollToken is false, for legacy clients) claims it: the
+// sync token newToken is issued and only its hash is stored, so the
+// plaintext token never rests in the database. Later polls get no token.
+// Approver identity is only disclosed to an authorized caller.
+func (db *DB) GetCLIAuthRequestStatus(ctx context.Context, code string, pollToken string, requirePollToken bool, newToken string, now int64) (*CLIAuthRequest, error) {
 	var entry CLIAuthRequest
 	var pollTokenHash *string
-	var pendingToken *string
+	var claimedAt *int64
 	err := db.pool.QueryRow(ctx, `
-        SELECT code, status, created_at, expires_at, approved_at, token, token_expires_at, user_id, email, poll_token_hash
+        SELECT code, status, created_at, expires_at, approved_at, token_expires_at, user_id, email, poll_token_hash, token_claimed_at,
+               COALESCE(requester_ip, ''), COALESCE(requester_user_agent, '')
         FROM cli_sync_auth_requests
         WHERE code=$1 AND ((status='pending' AND expires_at > $2) OR (status='approved' AND COALESCE(token_expires_at, 0) > $2))
-    `, cleanText(code), now).Scan(&entry.Code, &entry.Status, &entry.CreatedAt, &entry.ExpiresAt, &entry.ApprovedAt, &pendingToken, &entry.TokenExpiresAt, &entry.UserID, &entry.Email, &pollTokenHash)
+    `, cleanText(code), now).Scan(&entry.Code, &entry.Status, &entry.CreatedAt, &entry.ExpiresAt, &entry.ApprovedAt, &entry.TokenExpiresAt, &entry.UserID, &entry.Email, &pollTokenHash, &claimedAt, &entry.RequesterIP, &entry.RequesterUserAgent)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -448,35 +520,36 @@ func (db *DB) GetCLIAuthRequestStatus(ctx context.Context, code string, pollToke
 		entry.Email = nil
 		return &entry, nil
 	}
-	if entry.Status == "approved" && pendingToken != nil {
-		var claimed *string
+	if entry.Status == "approved" && claimedAt == nil && strings.TrimSpace(newToken) != "" {
+		var claimed string
 		err := db.pool.QueryRow(ctx, `
-            UPDATE cli_sync_auth_requests AS target SET token=NULL, token_claimed_at=$2
-            FROM (
-                SELECT code, token FROM cli_sync_auth_requests
-                WHERE code=$1 AND token IS NOT NULL
-                FOR UPDATE
-            ) AS previous
-            WHERE target.code = previous.code
-            RETURNING previous.token
-        `, entry.Code, now).Scan(&claimed)
+            UPDATE cli_sync_auth_requests SET token=NULL, token_hash=$2, token_claimed_at=$3
+            WHERE code=$1 AND status='approved' AND token_claimed_at IS NULL
+            RETURNING code
+        `, entry.Code, hashSecret(newToken), now).Scan(&claimed)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}
-		entry.Token = claimed
+		if err == nil {
+			token := newToken
+			entry.Token = &token
+		}
 	}
 	return &entry, nil
 }
 
-func (db *DB) ApproveCLIAuthRequest(ctx context.Context, code string, claims map[string]any, token string, tokenTTLSeconds int, now int64) (*CLIAuthRequest, error) {
+// ApproveCLIAuthRequest marks a pending request as approved by the session in
+// claims. The sync token itself is only created when the desktop client
+// claims the request (see GetCLIAuthRequestStatus).
+func (db *DB) ApproveCLIAuthRequest(ctx context.Context, code string, claims map[string]any, tokenTTLSeconds int, now int64) (*CLIAuthRequest, error) {
 	tokenExpiresAt := now + int64(max(tokenTTLSeconds, 1))
 	var entry CLIAuthRequest
 	err := db.pool.QueryRow(ctx, `
         UPDATE cli_sync_auth_requests
-        SET status='approved', approved_at=$1, token=$2, token_hash=$3, token_expires_at=$4, user_id=$5, email=$6, session_id=$7
-        WHERE code=$8 AND status='pending' AND expires_at > $1
+        SET status='approved', approved_at=$1, token=NULL, token_hash=NULL, token_expires_at=$2, user_id=$3, email=$4, session_id=$5
+        WHERE code=$6 AND status='pending' AND expires_at > $1
         RETURNING code, status, created_at, expires_at, approved_at, token_expires_at, user_id, email
-    `, now, token, hashSecret(token), tokenExpiresAt, claimString(claims, "sub"), claimString(claims, "email"), claimString(claims, "sid"), cleanText(code)).
+    `, now, tokenExpiresAt, claimString(claims, "sub"), claimString(claims, "email"), claimString(claims, "sid"), cleanText(code)).
 		Scan(&entry.Code, &entry.Status, &entry.CreatedAt, &entry.ExpiresAt, &entry.ApprovedAt, &entry.TokenExpiresAt, &entry.UserID, &entry.Email)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -509,6 +582,9 @@ func (db *DB) CleanupExpiredAuth(ctx context.Context, now int64) error {
 	if _, err := db.pool.Exec(ctx, "DELETE FROM auth_user_invites WHERE accepted_at IS NOT NULL OR expires_at <= $1", now); err != nil {
 		return err
 	}
+	if _, err := db.pool.Exec(ctx, "DELETE FROM auth_revoked_sessions WHERE expires_at <= $1", now); err != nil {
+		return err
+	}
 	_, err := db.pool.Exec(ctx, `
         DELETE FROM cli_sync_auth_requests
         WHERE (status = 'pending' AND expires_at <= $1)
@@ -533,6 +609,17 @@ func nowISO() string {
 
 func normalizeEmail(value string) string {
 	return strings.ToLower(strings.TrimSpace(value))
+}
+
+func truncateText(value string, maxBytes int) string {
+	if len(value) <= maxBytes {
+		return value
+	}
+	value = value[:maxBytes]
+	for len(value) > 0 && !utf8.ValidString(value) {
+		value = value[:len(value)-1]
+	}
+	return value
 }
 
 func cleanText(value string) string {

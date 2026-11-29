@@ -60,6 +60,7 @@ func APIRoutes() []Route {
 		route("PUT", "/api/auth/password", AuthAny, handleAuthPasswordPut).withJSONBody().withUserRateLimit("auth_login"),
 		route("POST", "/api/auth/register", AuthNone, handleAuthRegister).withJSONBody().withRateLimit("auth_register"),
 		route("POST", "/api/auth/login", AuthNone, handleAuthLogin).withJSONBody().withRateLimit("auth_login"),
+		route("POST", "/api/auth/logout", AuthBrowserSession, handleAuthLogout),
 		route("POST", "/api/auth/invitations", AuthOwner, handleAuthInvitationsPost).withJSONBody(),
 		route("GET", "/api/users", AuthOwner, handleUsersGet),
 		route("POST", "/api/users", AuthOwner, handleUsersPost).withJSONBody(),

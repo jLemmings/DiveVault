@@ -105,7 +105,7 @@ func handleAuthRegister(ctx *Context) {
 		ctx.Error(http.StatusBadRequest, "Valid email is required")
 		return
 	}
-	if message := passwordProblem(payload.Password); message != "" {
+	if message := auth.PasswordProblem(payload.Password, payload.Email); message != "" {
 		ctx.Error(http.StatusBadRequest, message)
 		return
 	}
@@ -179,12 +179,20 @@ func handleAuthLogin(ctx *Context) {
 		ctx.Error(http.StatusBadRequest, "Invalid JSON")
 		return
 	}
+	// Per-account limit on top of the per-IP route limit, so password
+	// guessing against one account cannot be spread across many addresses.
+	// Unknown emails are counted too, so the limit does not reveal accounts.
+	if email := normalizeEmail(payload.Email); email != "" {
+		if !ctx.Server.checkRateLimitScope(ctx, "auth_login_account", email, ctx.Server.cfg.RateLimitLoginPerAccountPerWindow) {
+			return
+		}
+	}
 	db, err := ctx.Server.requireDB()
 	if err != nil {
 		ctx.Unavailable(err)
 		return
 	}
-	if len(payload.Password) > maxPasswordLength {
+	if len(payload.Password) > auth.MaxPasswordLength {
 		ctx.Error(http.StatusUnauthorized, "Invalid email or password")
 		return
 	}
@@ -207,6 +215,15 @@ func handleAuthLogin(ctx *Context) {
 		ctx.Error(http.StatusForbidden, "User account is inactive")
 		return
 	}
+	if auth.NeedsRehash(user.PasswordHash) {
+		// Upgrade hashes created with weaker scrypt parameters while the
+		// plaintext is available. Failure only delays the upgrade.
+		if upgraded, err := auth.HashPassword(payload.Password); err == nil {
+			if err := db.UpgradeAuthUserPasswordHash(ctx.Request.Context(), user.ID, user.PasswordHash, upgraded); err != nil {
+				ctx.Server.logger.Warn("could not upgrade password hash", "error", err)
+			}
+		}
+	}
 	if err := db.UpdateAuthUserLastLogin(ctx.Request.Context(), user.ID); err != nil {
 		ctx.Server.logger.Warn("could not record last login", "error", err)
 	}
@@ -222,6 +239,30 @@ func (s *Server) issueSessionToken(user *store.AuthUser) (string, error) {
 	return auth.IssueSessionToken(user.ID, user.Email, user.Role, user.TokenVersion, s.cfg.AuthJWTSecret, s.cfg.AuthJWTIssuer, s.cfg.AuthJWTAudience, s.cfg.AuthTokenTTLSeconds)
 }
 
+// handleAuthLogout revokes the caller's browser session on the server, so the
+// token stops working even if a copy of it survives in the browser.
+func handleAuthLogout(ctx *Context) {
+	sessionID, _ := ctx.Claims["sid"].(string)
+	if sessionID == "" {
+		ctx.Error(http.StatusBadRequest, "Session token has no session id")
+		return
+	}
+	db, err := ctx.Server.requireDB()
+	if err != nil {
+		ctx.Unavailable(err)
+		return
+	}
+	expiresAt := time.Now().Add(time.Duration(ctx.Server.cfg.AuthTokenTTLSeconds) * time.Second).Unix()
+	if exp, ok := ctx.Claims["exp"].(float64); ok && exp > 0 {
+		expiresAt = int64(exp)
+	}
+	if err := db.RevokeSession(ctx.Request.Context(), sessionID, ctx.PrincipalID, expiresAt); err != nil {
+		ctx.Unavailable(err)
+		return
+	}
+	ctx.JSON(http.StatusOK, map[string]any{"signed_out": true})
+}
+
 func handleAuthPasswordPut(ctx *Context) {
 	var payload struct {
 		CurrentPassword string `json:"current_password"`
@@ -231,7 +272,7 @@ func handleAuthPasswordPut(ctx *Context) {
 		ctx.Error(http.StatusBadRequest, "Invalid JSON")
 		return
 	}
-	if message := passwordProblem(payload.NewPassword); message != "" {
+	if message := auth.PasswordProblem(payload.NewPassword, ctx.User.Email); message != "" {
 		ctx.Error(http.StatusBadRequest, "New p"+message[1:])
 		return
 	}
@@ -353,7 +394,7 @@ func handleUsersPost(ctx *Context) {
 		ctx.Error(http.StatusBadRequest, "Valid email is required")
 		return
 	}
-	if message := passwordProblem(payload.Password); message != "" {
+	if message := auth.PasswordProblem(payload.Password, payload.Email); message != "" {
 		ctx.Error(http.StatusBadRequest, message)
 		return
 	}
@@ -470,7 +511,7 @@ func handleCLIAuthRequestPost(ctx *Context) {
 		ctx.Unavailable(err)
 		return
 	}
-	entry, err := db.CreateCLIAuthRequest(ctx.Request.Context(), randomURLToken(24), "dvpoll_"+randomURLToken(32), ctx.Server.cfg.CLIAuthRequestTTL, time.Now().Unix())
+	entry, err := db.CreateCLIAuthRequest(ctx.Request.Context(), randomURLToken(24), "dvpoll_"+randomURLToken(32), ctx.Server.clientIP(ctx.Request), ctx.Request.UserAgent(), ctx.Server.cfg.CLIAuthRequestTTL, time.Now().Unix())
 	if err != nil {
 		ctx.Unavailable(err)
 		return
@@ -493,7 +534,9 @@ func handleCLIAuthRequestGet(ctx *Context) {
 	if pollToken == "" {
 		pollToken = strings.TrimSpace(ctx.Request.URL.Query().Get("poll_token"))
 	}
-	entry, err := db.GetCLIAuthRequestStatus(ctx.Request.Context(), code, pollToken, ctx.Server.cfg.CLIAuthRequirePollToken, time.Now().Unix())
+	// The sync token is generated here and only stored (hashed) if this poll
+	// claims an approved request.
+	entry, err := db.GetCLIAuthRequestStatus(ctx.Request.Context(), code, pollToken, ctx.Server.cfg.CLIAuthRequirePollToken, "dvsync_"+randomURLToken(32), time.Now().Unix())
 	if err != nil {
 		ctx.Unavailable(err)
 		return
@@ -523,7 +566,7 @@ func handleCLIAuthApprovePost(ctx *Context) {
 		ctx.Unavailable(err)
 		return
 	}
-	entry, err := db.ApproveCLIAuthRequest(ctx.Request.Context(), payload.Code, map[string]any(ctx.Claims), "dvsync_"+randomURLToken(32), ctx.Server.cfg.CLIAuthTokenTTL, time.Now().Unix())
+	entry, err := db.ApproveCLIAuthRequest(ctx.Request.Context(), payload.Code, map[string]any(ctx.Claims), ctx.Server.cfg.CLIAuthTokenTTL, time.Now().Unix())
 	if err != nil {
 		ctx.Unavailable(err)
 		return
@@ -544,19 +587,6 @@ func normalizeUserRole(value string) string {
 		return ""
 	}
 	return role
-}
-
-// maxPasswordLength bounds the input passed to scrypt.
-const maxPasswordLength = 1024
-
-func passwordProblem(password string) string {
-	if len(password) < 8 {
-		return "Password must be at least 8 characters"
-	}
-	if len(password) > maxPasswordLength {
-		return "Password must be at most 1024 characters"
-	}
-	return ""
 }
 
 func normalizeEmail(value string) string {

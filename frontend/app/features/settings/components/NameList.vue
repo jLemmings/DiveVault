@@ -69,45 +69,59 @@ export default {
 </script>
 
 <template>
-  <section class="stack name-list">
+  <section class="stack card name-list">
     <h2 class="h2">{{ title }}</h2>
-    <label v-if="findable" class="field">{{ $tx("Find a name") }}<input v-model="query" type="search" /></label>
+    <UFormField v-if="findable" :label="$tx('Find a name')"><UInput v-model="query" type="search" icon="i-lucide-search" /></UFormField>
     <p v-if="!entries.length && editingId !== 'new'" class="soft">{{ empty }}</p>
     <ul v-else class="list">
       <li v-for="entry in visible" :key="entry.id">
         <form v-if="editingId === entry.id" class="name-edit" @submit.prevent="submit">
-          <label class="field">{{ $tx("Name") }}<input v-model="name" /></label>
+          <UFormField :label="$tx('Name')"><UInput v-model="name" /></UFormField>
           <span class="row name-actions">
-            <button class="link" type="submit" :disabled="saving">{{ $tx("Save") }}</button>
-            <button type="button" class="link" :disabled="saving" @click="editingId = null">{{ $tx("Cancel") }}</button>
-            <button type="button" class="link" :disabled="saving" @click="remove(entry)">{{ $tx("Remove") }}</button>
+            <UButton size="sm" type="submit" :loading="saving">{{ $tx("Save") }}</UButton>
+            <UButton size="sm" color="neutral" variant="ghost" :disabled="saving" @click="editingId = null">{{ $tx("Cancel") }}</UButton>
+            <UButton size="sm" color="error" variant="ghost" icon="i-lucide-trash-2" :disabled="saving" @click="remove(entry)">{{
+              $tx("Remove")
+            }}</UButton>
           </span>
         </form>
         <div v-else class="row between name-line">
           <strong class="wrap-anywhere-text">{{ entry.name }}</strong>
-          <button
-            type="button"
-            class="link"
+          <UButton
+            size="sm"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-pencil"
             :disabled="disabled"
             :aria-label="$tx('Edit {name}', { name: entry.name })"
             @click="edit(entry.id, entry.name)"
           >
             {{ $tx("Edit") }}
-          </button>
+          </UButton>
         </div>
       </li>
       <li v-if="editingId === 'new'" key="new">
         <form class="name-edit" @submit.prevent="submit">
-          <label class="field">{{ $tx("Name") }}<input v-model="name" /></label>
+          <UFormField :label="$tx('Name')"><UInput v-model="name" /></UFormField>
           <span class="row name-actions">
-            <button class="link" type="submit" :disabled="saving">{{ $tx("Save") }}</button>
-            <button type="button" class="link" :disabled="saving" @click="editingId = null">{{ $tx("Cancel") }}</button>
+            <UButton size="sm" type="submit" :loading="saving">{{ $tx("Save") }}</UButton>
+            <UButton size="sm" color="neutral" variant="ghost" :disabled="saving" @click="editingId = null">{{ $tx("Cancel") }}</UButton>
           </span>
         </form>
       </li>
     </ul>
-    <p v-if="error" class="warn" role="alert">{{ $tx(error) }}</p>
-    <button v-if="editingId !== 'new'" type="button" class="link" :disabled="disabled" @click="edit('new')">{{ addLabel }}</button>
+    <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-circle-alert" role="alert" :title="$tx(error)" />
+    <UButton
+      v-if="editingId !== 'new'"
+      class="self-start"
+      color="neutral"
+      variant="outline"
+      icon="i-lucide-plus"
+      :disabled="disabled"
+      @click="edit('new')"
+    >
+      {{ addLabel }}
+    </UButton>
   </section>
 </template>
 

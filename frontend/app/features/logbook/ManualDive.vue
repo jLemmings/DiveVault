@@ -105,7 +105,7 @@ export default {
   <form class="page manual" :class="`step-${step}`" novalidate @submit.prevent="submit">
     <header class="land spread phone-only">
       <h1 class="h1">{{ $tx("Log a dive") }}</h1>
-      <button type="button" class="link" @click="$emit('cancel')">{{ $tx("Cancel") }}</button>
+      <UButton variant="link" @click="$emit('cancel')">{{ $tx("Cancel") }}</UButton>
     </header>
     <div class="topside manual-top">
       <div class="desk-only">
@@ -126,12 +126,14 @@ export default {
         @update:model-value="change('site', $event)"
       />
       <div class="manual-when">
-        <label class="field">{{ $tx("Date") }}<input type="date" :value="draft.date" @input="change('date', $event.target.value)" /></label>
-        <label class="field"
-          >{{ $tx("Start time") }}<input type="time" :value="draft.time" @input="change('time', $event.target.value)"
-        /></label>
+        <UFormField :label="$tx('Date')"
+          ><UInput type="date" :model-value="draft.date" @update:model-value="change('date', $event)"
+        /></UFormField>
+        <UFormField :label="$tx('Start time')"
+          ><UInput type="time" :model-value="draft.time" @update:model-value="change('time', $event)"
+        /></UFormField>
       </div>
-      <button v-if="isPhone && step === 2" type="button" class="link" @click="step = 1">{{ $tx("Back to the dive") }}</button>
+      <UButton variant="link" v-if="isPhone && step === 2" @click="step = 1">{{ $tx("Back to the dive") }}</UButton>
     </div>
     <tide-line />
     <chart-note :error="error" />
@@ -146,83 +148,76 @@ export default {
       <fieldset class="leg leg-in">
         <legend class="h2">{{ $tx("Going in") }}</legend>
         <div class="leg-fields">
-          <label class="field">
-            {{ isPhone ? $tx("Tank, litres") : $tx("Tank size, litres") }}
-            <select :value="draft.tankVolumeL" @change="change('tankVolumeL', $event.target.value)">
-              <option value="">{{ $tx("Not noted") }}</option>
-              <option v-for="size in tankSizes" :key="size" :value="size">{{ size }}</option>
-            </select>
-          </label>
-          <label class="field">
-            {{ isPhone ? $tx("Pressure, bar") : $tx("Pressure in, bar") }}
-            <input
+          <UFormField :label="isPhone ? $tx('Tank, litres') : $tx('Tank size, litres')">
+            <USelect
+              :model-value="draft.tankVolumeL === '' ? 'none' : String(draft.tankVolumeL)"
+              :items="[
+                { value: 'none', label: $tx('Not noted') },
+                ...tankSizes.map((size) => ({ value: String(size), label: String(size) }))
+              ]"
+              @update:model-value="change('tankVolumeL', $event === 'none' ? '' : $event)"
+            />
+          </UFormField>
+          <UFormField :label="isPhone ? $tx('Pressure, bar') : $tx('Pressure in, bar')"
+            ><UInput
               type="number"
               min="0"
               max="400"
               placeholder="200"
-              :value="draft.beginPressureBar"
-              @input="change('beginPressureBar', $event.target.value)"
-            />
-          </label>
+              :model-value="draft.beginPressureBar"
+              @update:model-value="change('beginPressureBar', $event)"
+          /></UFormField>
         </div>
       </fieldset>
       <fieldset class="leg leg-bottom">
         <legend class="h2">{{ $tx("At the bottom") }}</legend>
         <div class="leg-fields">
-          <label class="field">
-            {{ isPhone ? $tx("Max depth, m") : $tx("Max depth, metres") }}
-            <input
+          <UFormField :label="isPhone ? $tx('Max depth, m') : $tx('Max depth, metres')"
+            ><UInput
               type="number"
               min="0"
               step="0.1"
               placeholder="18.0"
-              :value="draft.maxDepthM"
-              @input="change('maxDepthM', $event.target.value)"
-            />
-          </label>
-          <label class="field">
-            {{ $tx("Water, °C") }}
-            <input
+              :model-value="draft.maxDepthM"
+              @update:model-value="change('maxDepthM', $event)"
+          /></UFormField>
+          <UFormField :label="$tx('Water, °C')"
+            ><UInput
               type="number"
               step="any"
               placeholder="26"
-              :value="draft.temperatureC"
-              @input="change('temperatureC', $event.target.value)"
-            />
-          </label>
+              :model-value="draft.temperatureC"
+              @update:model-value="change('temperatureC', $event)"
+          /></UFormField>
         </div>
       </fieldset>
       <fieldset class="leg leg-up">
         <legend class="h2">{{ $tx("Coming up") }}</legend>
         <div class="leg-fields">
-          <label class="field">
-            {{ isPhone ? $tx("Minutes") : $tx("Time underwater, minutes") }}
-            <input
+          <UFormField :label="isPhone ? $tx('Minutes') : $tx('Time underwater, minutes')"
+            ><UInput
               type="number"
               min="1"
               step="any"
               placeholder="45"
-              :value="draft.durationMinutes"
-              @input="change('durationMinutes', $event.target.value)"
-            />
-          </label>
-          <label class="field">
-            {{ isPhone ? $tx("Pressure, bar") : $tx("Pressure out, bar") }}
-            <input
+              :model-value="draft.durationMinutes"
+              @update:model-value="change('durationMinutes', $event)"
+          /></UFormField>
+          <UFormField :label="isPhone ? $tx('Pressure, bar') : $tx('Pressure out, bar')"
+            ><UInput
               type="number"
               min="0"
               max="400"
               placeholder="70"
-              :value="draft.endPressureBar"
-              @input="change('endPressureBar', $event.target.value)"
-            />
-          </label>
+              :model-value="draft.endPressureBar"
+              @update:model-value="change('endPressureBar', $event)"
+          /></UFormField>
         </div>
       </fieldset>
     </div>
 
     <div class="cols pad manual-words">
-      <section class="main stack manual-about">
+      <section class="main stack card manual-about">
         <h2 class="h2">{{ $tx("About the dive") }}</h2>
         <dive-fields :draft="draft" manual :required="requiredFields" :buddies="buddies" :guides="guides" @change="change">
           <template #before>
@@ -239,17 +234,15 @@ export default {
             />
           </template>
         </dive-fields>
-        <label class="field" :class="{ need: notesNeeded }">
-          {{ notesNeeded ? $tx("Notes, required") : $tx("Notes") }}
-          <textarea
+        <UFormField class="field" :class="{ need: notesNeeded }" :label="notesNeeded ? $tx('Notes, required') : $tx('Notes')"
+          ><UTextarea
             rows="3"
-            :value="draft.notes"
+            :model-value="draft.notes"
             :placeholder="$tx('What did you see?')"
-            @input="change('notes', $event.target.value)"
-          ></textarea>
-        </label>
+            @update:model-value="change('notes', $event)"
+        /></UFormField>
       </section>
-      <section class="side stack manual-end">
+      <section class="side stack card manual-end">
         <template v-if="equipmentEnabled && (!isPhone || step === 2)">
           <h2 class="h2">{{ $tx("Your usual kit") }}</h2>
           <kit-list :equipment="equipment" :selected="draft.equipment_ids" :date="startedAt" @change="change('equipment_ids', $event)" />
@@ -258,12 +251,12 @@ export default {
           <li v-for="issue in stepIssues" :key="issue.text">{{ issue.text }}</li>
         </ul>
         <div class="row">
-          <button class="btn" type="submit" :disabled="creating">
+          <UButton type="submit" :disabled="creating">
             <template v-if="creating">{{ $tx("Saving…") }}</template>
             <template v-else-if="isPhone && step === 1">{{ $tx("Next: people and notes") }}</template>
             <template v-else>{{ $tx("Add to logbook") }}</template>
-          </button>
-          <button type="button" class="link desk-only" @click="$emit('cancel')">{{ $tx("Cancel") }}</button>
+          </UButton>
+          <UButton color="neutral" variant="ghost" @click="$emit('cancel')" class="desk-only">{{ $tx("Cancel") }}</UButton>
         </div>
       </section>
     </div>
@@ -299,21 +292,32 @@ export default {
 
 .leg {
   position: relative;
-  flex: 0 1 220px;
+  flex: 0 1 240px;
+  padding: 12px 16px 16px;
+  border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
+  border-radius: var(--dv-radius-lg);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  box-shadow: var(--dv-shadow);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 .leg legend {
-  padding: 0 0 2px;
+  float: left;
+  width: 100%;
+  padding: 0 0 10px;
+  font-size: 20px;
 }
 
 .leg-fields {
   display: grid;
+  clear: both;
   gap: 14px 18px;
 }
 
 .leg-bottom {
-  flex-basis: 280px;
-  margin-top: 170px !important;
+  flex-basis: 300px;
+  margin-top: 150px !important;
 }
 
 .leg-bottom .leg-fields {
@@ -322,7 +326,8 @@ export default {
 }
 
 .manual-words {
-  gap: 22px 56px;
+  align-items: start;
+  gap: 20px;
 }
 
 .manual-end {
@@ -364,6 +369,11 @@ export default {
     width: 100%;
     margin-top: 0 !important;
     padding: 16px var(--gutter) 18px !important;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 
   .leg legend {

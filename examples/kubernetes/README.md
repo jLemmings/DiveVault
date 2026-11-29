@@ -12,7 +12,7 @@ This directory contains a baseline Kubernetes deployment for DiveVault with:
 
 1. Build and publish your image.
 2. Update `ghcr.io/your-org/divevault:<version>` in `divevault.yaml` to your registry and a pinned release tag (for example `0.5.0`) or digest. Avoid moving tags such as `latest` or `edge`.
-3. Update Secret values in `divevault.yaml`. `AUTH_JWT_SECRET` must be at least 32 random characters (`openssl rand -base64 48`); the backend refuses to start otherwise.
+3. Update Secret values in `divevault.yaml`. `AUTH_JWT_SECRET` must be at least 32 random characters (`openssl rand -base64 48`); the backend refuses to start otherwise. Point `DATABASE_URL` at a dedicated database user with a random password (`openssl rand -hex 24`).
 4. Run migrations first:
 
 ```bash

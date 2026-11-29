@@ -55,28 +55,32 @@ export default {
     @close="$emit('close')"
   >
     <form class="stack" @submit.prevent="submit">
-      <label class="field">{{ $tx("Email") }}<input v-model="draft.email" type="email" required /></label>
+      <UFormField :label="$tx('Email')"><UInput v-model="draft.email" type="email" required /></UFormField>
       <div class="form">
-        <label class="field">{{ $tx("First name") }}<input v-model.trim="draft.first_name" /></label>
-        <label class="field">{{ $tx("Last name") }}<input v-model.trim="draft.last_name" /></label>
-        <label class="field">
-          {{ $tx("Role") }}
-          <select v-model="draft.role">
-            <option value="user">{{ $tx("User") }}</option>
-            <option value="admin">{{ $tx("Admin") }}</option>
-          </select>
-        </label>
-        <label class="field"
-          >{{ $tx("Link works for, days") }}<input v-model.number="draft.expires_in_days" type="number" min="1" max="30"
-        /></label>
+        <UFormField :label="$tx('First name')"><UInput v-model.trim="draft.first_name" /></UFormField>
+        <UFormField :label="$tx('Last name')"><UInput v-model.trim="draft.last_name" /></UFormField>
+        <UFormField :label="$tx('Role')">
+          <USelect
+            v-model="draft.role"
+            :items="[
+              { value: 'user', label: $tx('User') },
+              { value: 'admin', label: $tx('Admin') }
+            ]"
+          />
+        </UFormField>
+        <UFormField :label="$tx('Link works for, days')"
+          ><UInput v-model.number="draft.expires_in_days" type="number" min="1" max="30"
+        /></UFormField>
       </div>
       <chart-note :status="status" :error="error" />
-      <label v-if="url" class="field">{{ $tx("Invitation link") }}<input :value="url" readonly @focus="$event.target.select()" /></label>
+      <UFormField v-if="url" :label="$tx('Invitation link')"
+        ><UInput :model-value="url" readonly @focus="$event.target.select()"
+      /></UFormField>
       <div class="row">
-        <button class="btn" :class="{ line: url }" type="submit" :disabled="saving">
+        <UButton :color="url ? 'neutral' : 'primary'" :variant="url ? 'outline' : 'solid'" type="submit" :loading="saving">
           {{ saving ? $tx("Saving…") : $tx("Make invitation") }}
-        </button>
-        <button v-if="url" type="button" class="btn" @click="copy">{{ $tx("Copy link") }}</button>
+        </UButton>
+        <UButton v-if="url" icon="i-lucide-copy" @click="copy">{{ $tx("Copy link") }}</UButton>
       </div>
     </form>
   </chart-dialog>

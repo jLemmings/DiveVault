@@ -1,12 +1,7 @@
 <script>
-import TideLine from "./TideLine.vue";
-
-let nextId = 0;
-
-// A native modal dialog: the browser supplies the focus trap, Escape and the inert background.
+// A modal sheet. Nuxt UI supplies the focus trap, Escape and the inert background; the first field gets focus.
 export default {
   name: "ChartDialog",
-  components: { TideLine },
   props: {
     title: { type: String, required: true },
     intro: { type: String, default: "" },
@@ -14,39 +9,43 @@ export default {
     busy: Boolean
   },
   emits: ["close"],
-  data() {
-    nextId += 1;
-    return { headingId: `sheet-title-${nextId}` };
-  },
-  mounted() {
-    this.opener = document.activeElement;
-    this.$refs.dialog.showModal();
-    this.$refs.dialog.querySelector(".sheet-body input, .sheet-body select, .sheet-body textarea")?.focus();
-  },
-  beforeUnmount() {
-    this.$refs.dialog.close();
-    this.opener?.focus?.();
-  },
   methods: {
-    requestClose() {
-      if (!this.busy) this.$emit("close");
+    openChanged(open) {
+      if (!open && !this.busy) this.$emit("close");
+    },
+    focusFirstField(event) {
+      const field = event.target?.querySelector?.(
+        ".sheet-body input:not([type=checkbox]), .sheet-body textarea, .sheet-body button[role=combobox]"
+      );
+      if (!field) return;
+      event.preventDefault();
+      field.focus();
     }
   }
 };
 </script>
 
 <template>
-  <dialog ref="dialog" class="sheet" :class="{ wide }" :aria-labelledby="headingId" @cancel.prevent="requestClose">
-    <header class="sheet-head">
-      <div>
-        <h2 :id="headingId" class="h2">{{ title }}</h2>
-        <p v-if="intro" class="soft">{{ intro }}</p>
+  <UModal
+    :open="true"
+    :title="title"
+    :description="intro || undefined"
+    :dismissible="!busy"
+    :close="{ color: 'neutral', variant: 'ghost', disabled: busy, 'aria-label': $tx('Close') }"
+    :content="{ onOpenAutoFocus: focusFirstField }"
+    :ui="{
+      content: ['sheet', wide ? 'sm:max-w-4xl' : 'sm:max-w-2xl'],
+      header: 'sheet-head',
+      title: 'h2',
+      description: 'soft',
+      body: 'sheet-body'
+    }"
+    @update:open="openChanged"
+  >
+    <template #body>
+      <div class="stack">
+        <slot></slot>
       </div>
-      <button type="button" class="link" :disabled="busy" @click="requestClose">{{ $tx("Close") }}</button>
-    </header>
-    <tide-line />
-    <div class="sheet-body pad stack">
-      <slot></slot>
-    </div>
-  </dialog>
+    </template>
+  </UModal>
 </template>

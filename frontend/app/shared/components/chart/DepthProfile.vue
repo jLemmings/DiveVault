@@ -124,7 +124,13 @@ export default {
     // Until someone points at the drawing, the reading rests a little past half way, clear of both labels.
     selected() {
       if (this.compact || (this.isPhone && this.picked === null)) return null;
-      return nearest(this.series, this.picked ?? this.end * 0.6);
+      if (this.picked !== null) return nearest(this.series, this.picked);
+      // A dive that bottoms out late would put the resting reading on top of the deepest label, so it moves along.
+      const deepestX = this.deepest ? this.xAt(this.deepest.time) : null;
+      const rest = [0.6, 0.8, 0.35, 0.2]
+        .map((share) => this.end * share)
+        .find((time) => deepestX === null || Math.abs(this.xAt(time) - deepestX) > 220);
+      return nearest(this.series, rest ?? this.end * 0.6);
     },
     readout() {
       const point = this.selected;

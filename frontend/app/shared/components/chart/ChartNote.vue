@@ -7,21 +7,40 @@ export default {
     async error(value) {
       if (!value) return;
       await this.$nextTick();
-      this.$refs.error?.scrollIntoView({ block: "nearest" });
+      this.$refs.error?.$el?.scrollIntoView({ block: "nearest" });
     },
     async status(value) {
       if (!value) return;
       await this.$nextTick();
-      this.$refs.status?.scrollIntoView({ block: "nearest" });
+      this.$refs.status?.$el?.scrollIntoView({ block: "nearest" });
     }
   }
 };
 </script>
 
 <template>
-  <p v-if="error" ref="error" class="note bad" role="alert">{{ $tx(error) }}</p>
-  <div v-else-if="status" ref="status" class="note" role="status">
-    <p>{{ $tx(status) }}</p>
-    <slot></slot>
-  </div>
+  <UAlert
+    v-if="error"
+    ref="error"
+    class="note"
+    color="error"
+    variant="subtle"
+    icon="i-lucide-circle-alert"
+    role="alert"
+    :title="$tx(error)"
+  />
+  <UAlert
+    v-else-if="status"
+    ref="status"
+    class="note"
+    color="primary"
+    variant="subtle"
+    icon="i-lucide-info"
+    role="status"
+    :title="$tx(status)"
+  >
+    <template v-if="$slots.default" #actions>
+      <slot></slot>
+    </template>
+  </UAlert>
 </template>

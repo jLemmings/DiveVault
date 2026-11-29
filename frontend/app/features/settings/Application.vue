@@ -49,6 +49,9 @@ export default {
     };
   },
   computed: {
+    themeIcon() {
+      return { light: "i-lucide-sun", dark: "i-lucide-moon" }[this.theme] || "i-lucide-monitor";
+    },
     choices() {
       return this.pending || this.profile;
     },
@@ -163,84 +166,107 @@ export default {
     </div>
     <tide-line />
     <account-nav current="application" />
-    <div v-if="!loaded && loadError" class="note bad" role="alert">
-      <p>{{ $tx(loadError) }}</p>
-      <button type="button" class="link" @click="$emit('retry')">{{ $tx("Try again") }}</button>
-    </div>
+    <UAlert
+      v-if="!loaded && loadError"
+      class="note"
+      color="error"
+      variant="subtle"
+      icon="i-lucide-circle-alert"
+      role="alert"
+      :title="$tx(loadError)"
+      :actions="[{ label: $tx('Try again'), color: 'error', variant: 'outline', onClick: () => $emit('retry') }]"
+    />
     <chart-note :status="status" :error="error" />
 
     <section class="mid pad cols settings-band">
-      <div class="stack settings-device">
+      <div class="stack card settings-device">
         <h2 class="h2">{{ $tx("On this device") }}</h2>
-        <label class="field">
-          {{ $tx("Language") }}
-          <select :value="locale" @change="$emit('locale', $event.target.value)">
-            <option v-for="language in locales" :key="language.code" :value="language.code">{{ language.name }}</option>
-          </select>
-        </label>
-        <label class="field">
-          {{ $tx("Theme") }}
-          <select :value="theme" @change="$emit('theme', $event.target.value)">
-            <option v-for="option in themes" :key="option.value" :value="option.value">{{ $tx(option.label) }}</option>
-          </select>
-        </label>
+        <UFormField :label="$tx('Language')">
+          <USelect
+            :model-value="locale"
+            icon="i-lucide-languages"
+            :items="locales.map((language) => ({ value: language.code, label: language.name }))"
+            @update:model-value="$emit('locale', $event)"
+          />
+        </UFormField>
+        <UFormField :label="$tx('Theme')">
+          <USelect
+            :model-value="theme"
+            :icon="themeIcon"
+            :items="themes.map((option) => ({ value: option.value, label: $tx(option.label) }))"
+            @update:model-value="$emit('theme', $event)"
+          />
+        </UFormField>
       </div>
-      <fieldset class="settings-ticks" :disabled="!loaded || pending !== null">
+      <fieldset class="card settings-ticks" :disabled="!loaded || pending !== null">
         <legend class="h2">{{ $tx("Required to log a dive") }}</legend>
         <div class="tick-grid">
-          <label v-for="option in requirementOptions" :key="option.key" class="check">
-            <input
-              type="checkbox"
-              :checked="option.key === 'site' || required.includes(option.key)"
-              :aria-disabled="option.key === 'site' || undefined"
-              @click="option.key === 'site' && $event.preventDefault()"
-              @change="option.key !== 'site' && toggleRequired(option.key)"
-            />{{ $tx(option.label) }}
-          </label>
+          <UCheckbox
+            v-for="option in requirementOptions"
+            :key="option.key"
+            :model-value="option.key === 'site' || required.includes(option.key)"
+            :disabled="option.key === 'site'"
+            :label="$tx(option.label)"
+            @update:model-value="toggleRequired(option.key)"
+          />
         </div>
       </fieldset>
-      <fieldset class="settings-ticks" :disabled="!loaded || pending !== null">
+      <fieldset class="card settings-ticks" :disabled="!loaded || pending !== null">
         <legend class="h2">{{ $tx("Show in the logbook") }}</legend>
         <div class="tick-grid">
-          <label v-for="option in displayOptions" :key="option.key" class="check">
-            <input type="checkbox" :checked="displayed.includes(option.key)" @change="toggleDisplayed(option.key)" />{{ $tx(option.label) }}
-          </label>
+          <UCheckbox
+            v-for="option in displayOptions"
+            :key="option.key"
+            :model-value="displayed.includes(option.key)"
+            :label="$tx(option.label)"
+            @update:model-value="toggleDisplayed(option.key)"
+          />
         </div>
-        <label class="check">
-          <input
-            type="checkbox"
-            :checked="choices.equipment_selection_enabled !== false"
-            @change="saveChoice({ equipment_selection_enabled: $event.target.checked })"
-          />{{ $tx("Let me pick gear when I log") }}
-        </label>
+        <USwitch
+          class="pt-2"
+          :model-value="choices.equipment_selection_enabled !== false"
+          :label="$tx('Let me pick gear when I log')"
+          @update:model-value="saveChoice({ equipment_selection_enabled: $event })"
+        />
       </fieldset>
     </section>
 
     <section class="shelf pad cols settings-band">
-      <div class="stack settings-data">
+      <div class="stack card settings-data">
         <h2 class="h2">{{ $tx("Take your dives with you") }}</h2>
         <p>{{ $tx("The CSV has one row for every recorded sample. The PDF is a one-page summary of up to 33 dives.") }}</p>
         <div class="row">
-          <button type="button" class="btn line" :disabled="Boolean(busy)" @click="download('csv')">{{ $tx("Download CSV") }}</button>
-          <button type="button" class="btn line" :disabled="Boolean(busy)" @click="download('pdf')">{{ $tx("Download PDF") }}</button>
+          <UButton color="neutral" variant="outline" icon="i-lucide-file-spreadsheet" :disabled="Boolean(busy)" @click="download('csv')">{{
+            $tx("Download CSV")
+          }}</UButton>
+          <UButton color="neutral" variant="outline" icon="i-lucide-file-text" :disabled="Boolean(busy)" @click="download('pdf')">{{
+            $tx("Download PDF")
+          }}</UButton>
         </div>
       </div>
-      <div class="stack settings-data">
+      <div class="stack card settings-data">
         <h2 class="h2">{{ $tx("Back up") }}</h2>
         <p>{{ $tx("One ZIP with your dives, lists, gear and card PDFs. It leaves out passwords and other users.") }}</p>
         <div class="row">
-          <button type="button" class="btn" :disabled="Boolean(busy)" @click="download('backup')">
+          <UButton icon="i-lucide-archive" :loading="busy === 'backup'" :disabled="Boolean(busy)" @click="download('backup')">
             {{ busy === "backup" ? $tx("Packing…") : $tx("Download backup") }}
-          </button>
+          </UButton>
         </div>
       </div>
-      <div class="stack settings-data">
+      <div class="stack card settings-data">
         <h2 class="h2">{{ $tx("Restore") }}</h2>
         <p>{{ $tx("Replaces your lists and gear. Adds missing dives and leaves existing ones as they are.") }}</p>
         <div class="row">
-          <button type="button" class="btn line" :disabled="Boolean(busy)" @click="$refs.backup.click()">
+          <UButton
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-upload"
+            :loading="busy === 'restore'"
+            :disabled="Boolean(busy)"
+            @click="$refs.backup.click()"
+          >
             {{ busy === "restore" ? $tx("Restoring…") : $tx("Choose a backup") }}
-          </button>
+          </UButton>
           <input ref="backup" hidden type="file" accept=".zip,.json,application/zip,application/json" @change="restore" />
         </div>
       </div>
@@ -253,7 +279,8 @@ export default {
 
 <style>
 .settings-band {
-  gap: 22px 56px;
+  align-items: start;
+  gap: 20px;
 }
 
 .settings-device {

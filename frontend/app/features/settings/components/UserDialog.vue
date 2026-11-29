@@ -51,27 +51,28 @@ export default {
   <chart-dialog :title="user ? $tx('Edit account') : $tx('Create an account')" :busy="saving" @close="$emit('close')">
     <form class="stack" @submit.prevent="submit">
       <div class="form">
-        <label class="field">{{ $tx("First name") }}<input v-model.trim="draft.first_name" /></label>
-        <label class="field">{{ $tx("Last name") }}<input v-model.trim="draft.last_name" /></label>
-        <label class="field">{{ $tx("Email") }}<input v-model.trim="draft.email" type="email" required /></label>
-        <label class="field">
-          {{ $tx("Role") }}
-          <select v-model="draft.role">
-            <option value="user">{{ $tx("User") }}</option>
-            <option value="admin">{{ $tx("Admin") }}</option>
-          </select>
-        </label>
-        <label v-if="!user" class="field wide">
-          {{ $tx("Password, at least 8 characters") }}
-          <input v-model="draft.password" type="password" autocomplete="new-password" minlength="8" required />
-        </label>
+        <UFormField :label="$tx('First name')"><UInput v-model.trim="draft.first_name" /></UFormField>
+        <UFormField :label="$tx('Last name')"><UInput v-model.trim="draft.last_name" /></UFormField>
+        <UFormField :label="$tx('Email')"><UInput v-model.trim="draft.email" type="email" required /></UFormField>
+        <UFormField :label="$tx('Role')">
+          <USelect
+            v-model="draft.role"
+            :items="[
+              { value: 'user', label: $tx('User') },
+              { value: 'admin', label: $tx('Admin') }
+            ]"
+          />
+        </UFormField>
+        <UFormField v-if="!user" class="wide" :label="$tx('Password, at least 8 characters')"
+          ><UInput v-model="draft.password" type="password" autocomplete="new-password" minlength="8" required
+        /></UFormField>
       </div>
       <chart-note :error="error" />
       <div class="row">
-        <button class="btn" type="submit" :disabled="saving">
+        <UButton type="submit" :disabled="saving">
           <template v-if="saving">{{ $tx("Saving…") }}</template>
           <template v-else>{{ user ? $tx("Save account") : $tx("Create an account") }}</template>
-        </button>
+        </UButton>
       </div>
     </form>
   </chart-dialog>

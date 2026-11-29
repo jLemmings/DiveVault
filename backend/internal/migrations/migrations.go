@@ -11,7 +11,7 @@ import (
 	"github.com/jlemmings/divevault/backend/internal/store"
 )
 
-const CurrentSchemaVersion = 15
+const CurrentSchemaVersion = 16
 
 const schemaSQL = `
 CREATE TABLE IF NOT EXISTS device_state (
@@ -294,6 +294,7 @@ UPDATE user_profile SET required_logbook_fields_json='["site"]'::jsonb WHERE req
 		{version: 14, sql: `ALTER TABLE user_equipment ADD COLUMN IF NOT EXISTS icon TEXT NOT NULL DEFAULT '';
 UPDATE user_equipment SET icon='' WHERE icon IS NULL;`},
 		{version: 15, sql: migrationV15SQL},
+		{version: 16, sql: migrationV16SQL},
 	}
 }
 
@@ -564,4 +565,29 @@ BEGIN
         END IF;
     END LOOP;
 END $$;
+`
+
+// migrationV16SQL adds:
+//   - auth_revoked_sessions, so signing out revokes a browser session token on
+//     the server instead of only forgetting it in the browser.
+//   - auth_instance_settings.demo_instance, so DEMO_MODE can refuse to take
+//     over an instance that was set up without it.
+//   - requester details on desktop sync requests, shown on the approval page.
+//
+// Desktop sync tokens are now generated when the desktop client claims them,
+// so only their hash is ever stored. Approved but unclaimed requests drop
+// their plaintext token and are claimed through the new path.
+const migrationV16SQL = `
+CREATE TABLE IF NOT EXISTS auth_revoked_sessions (
+    session_id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES auth_users(id) ON DELETE CASCADE,
+    expires_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_auth_revoked_sessions_expires_at ON auth_revoked_sessions (expires_at);
+
+ALTER TABLE auth_instance_settings ADD COLUMN IF NOT EXISTS demo_instance BOOLEAN NOT NULL DEFAULT FALSE;
+
+ALTER TABLE cli_sync_auth_requests ADD COLUMN IF NOT EXISTS requester_ip TEXT NOT NULL DEFAULT '';
+ALTER TABLE cli_sync_auth_requests ADD COLUMN IF NOT EXISTS requester_user_agent TEXT NOT NULL DEFAULT '';
+UPDATE cli_sync_auth_requests SET token=NULL, token_hash=NULL WHERE status='approved' AND token_claimed_at IS NULL;
 `

@@ -1,4 +1,8 @@
 @import "tailwindcss";
+@import "@nuxt/ui";
+
+/* Nuxt UI's dark: variant follows the app's own theme switch rather than a .dark class. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /*
   Sounding, in Harbour colours: DiveVault drawn as a nautical chart.
@@ -6,6 +10,9 @@
   (0-5, 5-18, 18-30, 30 m and deeper), blue is something to press or the thing selected, and red
   means trouble only: overdue, missing, failed, or waiting on the diver.
   Water features such as dive sites are set in italic; everything topside stands upright.
+
+  Two typefaces: Alegreya Sans for headings and site names (the chart's lettering), Inter for the
+  interface itself. Content sits on raised surfaces (cards) with one radius and one elevation scale.
 */
 
 /* A dialog can open from inside the navy topside, so it states the colours below the waterline again. */
@@ -16,23 +23,37 @@
   --shoal: #bfd3de;
   --mid: #d3e1e8;
   --shelf: #e6eef2;
-  --deep: #fafcfd;
+  --deep: #f4f8fa;
   --ink: #132b3a;
-  --soft: #415663;
+  --soft: #4d6371;
   --act: #135a86;
   --on-act: #fff;
-  --warn: #9f2d23;
+  --warn: #a8302a;
   --on-warn: #fff;
-  --rule: #cfdce2;
+  --rule: #d9e4e9;
   --wave-back: #55809a;
   --swell: #6f97ad;
-  --veil: rgb(8 27 38 / 0.5);
+  --veil: rgb(8 27 38 / 0.45);
+
+  /* Surfaces */
+  --surface: #fff;
+  --surface-2: #eef4f7;
+  --hover: rgb(19 90 134 / 0.06);
+  --line: #dbe5ea;
+  --field: #fff;
+  --field-line: #b7c8d1;
+  --act-soft: rgb(19 90 134 / 0.1);
+  --warn-soft: rgb(168 48 42 / 0.1);
+  --ring: rgb(19 90 134 / 0.28);
+  --dv-shadow-sm: 0 1px 2px rgb(19 43 58 / 0.05), 0 1px 3px rgb(19 43 58 / 0.07);
+  --dv-shadow: 0 1px 2px rgb(19 43 58 / 0.04), 0 10px 30px -12px rgb(19 43 58 / 0.2);
+  --dv-shadow-lg: 0 24px 60px -16px rgb(8 27 38 / 0.45);
 }
 
 :root {
   --top: #12303f;
   --top-ink: #f2f7f9;
-  --top-soft: #adc3cd;
+  --top-soft: #b3c7d0;
   --top-act: #d5e9f3;
   --on-top-act: #12303f;
   --top-field: #1b3d4e;
@@ -41,6 +62,15 @@
   --badge: #c03a2d;
   --on-badge: #fff;
   --gutter: 40px;
+  --page-max: 1440px;
+
+  --font-ui: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Alegreya Sans", var(--font-ui);
+  --dv-radius-sm: 8px;
+  --dv-radius: 12px;
+  --dv-radius-lg: 16px;
+  --dv-radius-full: 999px;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 :root[data-theme="dark"],
@@ -50,23 +80,36 @@
   --shoal: #15394b;
   --mid: #102f3f;
   --shelf: #0c2533;
-  --deep: #081b26;
-  --ink: #dde8ed;
-  --soft: #98afbb;
+  --deep: #071923;
+  --ink: #e1ebef;
+  --soft: #9db3be;
   --act: #8cc4e2;
-  --on-act: #081b26;
+  --on-act: #06151d;
   --warn: #ff8f80;
   --on-warn: #2b0905;
-  --rule: #1f3a48;
+  --rule: #1b3644;
   --wave-back: #245269;
   --swell: #2b6680;
-  --veil: rgb(0 6 10 / 0.76);
+  --veil: rgb(0 6 10 / 0.7);
+
+  --surface: #0b2130;
+  --surface-2: #0f2a3a;
+  --hover: rgb(140 196 226 / 0.07);
+  --line: #1a3646;
+  --field: #081c28;
+  --field-line: #2c4d5e;
+  --act-soft: rgb(140 196 226 / 0.13);
+  --warn-soft: rgb(255 143 128 / 0.13);
+  --ring: rgb(140 196 226 / 0.35);
+  --dv-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
+  --dv-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 12px 32px -12px rgb(0 0 0 / 0.55);
+  --dv-shadow-lg: 0 24px 64px -16px rgb(0 0 0 / 0.7);
 }
 
 :root[data-theme="dark"] {
   --top: #05131b;
   --top-ink: #e6eff3;
-  --top-soft: #98afbb;
+  --top-soft: #9db3be;
   --top-act: #b9dcee;
   --on-top-act: #05131b;
   --top-field: #0c2533;
@@ -75,17 +118,54 @@
   --on-badge: #2b0905;
 }
 
+/*
+  Nuxt UI draws with the same tokens, so its components look native here. Every place that restates the
+  base colours (dialogs, the topside) restates this bridge too, because a custom property is resolved
+  where it is declared.
+*/
+:root,
+.sheet,
+.app :is(.land, .topside, .tabs, .arrival-mast, .sheet-head, .cert-card),
+.sheet .sheet-head {
+  --ui-primary: var(--act);
+  --ui-secondary: var(--soft);
+  --ui-success: #2f8f5b;
+  --ui-info: var(--act);
+  --ui-warning: #b7791f;
+  --ui-error: var(--warn);
+  --ui-text: var(--ink);
+  --ui-text-toned: var(--ink);
+  --ui-text-muted: var(--soft);
+  --ui-text-dimmed: var(--soft);
+  --ui-text-highlighted: var(--ink);
+  --ui-text-inverted: var(--on-act);
+  --ui-bg: var(--field);
+  --ui-bg-muted: var(--surface-2);
+  --ui-bg-elevated: var(--surface-2);
+  --ui-bg-accented: var(--line);
+  --ui-bg-inverted: var(--ink);
+  --ui-border: var(--line);
+  --ui-border-muted: var(--line);
+  --ui-border-accented: var(--field-line);
+  --ui-border-inverted: var(--ink);
+  --ui-radius: 0.3125rem;
+}
+
 html {
   background: var(--top);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 body {
   margin: 0;
   background: var(--deep);
   color: var(--ink);
-  font-family: "Alegreya Sans", sans-serif;
-  font-size: 17px;
-  line-height: 1.35;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.5;
+  font-feature-settings: "cv11", "ss01";
   font-variant-numeric: lining-nums tabular-nums;
 }
 
@@ -111,72 +191,108 @@ body {
   min-width: 0;
 }
 
-.app :where(h1, h2, h3, p, dl, dd, ul, figure, fieldset) {
-  margin: 0;
-  padding: 0;
+/* Pages ease in instead of snapping. */
+.app > main > .page {
+  animation: page-in 220ms var(--ease) both;
 }
 
-.app :where(fieldset) {
-  min-width: 0;
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Resets sit in the base layer, so Nuxt UI's utility classes (colour, size, spacing) win over them. */
+@layer base {
+  .app :where(h1, h2, h3, p, dl, dd, ul, figure, fieldset) {
+    margin: 0;
+    padding: 0;
+  }
+
+  .app :where(fieldset) {
+    min-width: 0;
+    border: 0;
+  }
+
+  .app :where(ul) {
+    list-style: none;
+  }
+
+  .app :where(a) {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .app :where(svg) {
+    display: block;
+    max-width: 100%;
+  }
+
+  .app :where(button, input, select, textarea) {
+    color: inherit;
+    font: inherit;
+  }
+
+  .app :where(button:not(:disabled)) {
+    cursor: pointer;
+  }
+
+  .app :where(button:disabled) {
+    cursor: not-allowed;
+  }
+
+  .app :focus-visible {
+    outline: 2px solid var(--act);
+    outline-offset: 2px;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
   border: 0;
 }
 
-.app :where(ul) {
-  list-style: none;
-}
-
-.app :where(a) {
-  color: inherit;
-  text-decoration: none;
-}
-
-.app :where(svg) {
-  display: block;
-  max-width: 100%;
-}
-
-.app :where(button, input, select, textarea) {
-  color: inherit;
-  font: inherit;
-}
-
-.app :where(button:not(:disabled)) {
-  cursor: pointer;
-}
-
-.app :where(button:disabled) {
-  cursor: not-allowed;
-}
-
-.app :focus-visible {
-  outline: 3px solid var(--act);
-  outline-offset: 2px;
-}
-
 /* Type */
+.h1,
+.h2,
+.h3,
+.brand {
+  font-family: var(--font-display);
+  letter-spacing: -0.005em;
+}
+
 .h1 {
-  font-size: 44px;
+  font-size: 42px;
   font-weight: 800;
   line-height: 1.05;
   overflow-wrap: break-word;
 }
 
 .h1.display {
-  font-size: 60px;
+  font-size: 56px;
 }
 
 .h2 {
-  font-size: 25px;
+  font-size: 24px;
   font-weight: 800;
   line-height: 1.15;
 }
 
 .h3 {
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 700;
 }
 
 .site {
+  font-family: var(--font-display);
   font-style: italic;
 }
 
@@ -195,11 +311,19 @@ body {
 }
 
 .big {
-  font-size: 21px;
+  font-size: 17px;
 }
 
 .small {
-  font-size: 15px;
+  font-size: 13px;
+}
+
+.eyebrow {
+  color: var(--soft);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .wrap-anywhere-text {
@@ -207,7 +331,8 @@ body {
 }
 
 /* Topside: whatever stands on the navy takes the topside colours, controls included. */
-.app :is(.land, .topside, .tabs, .arrival-mast, .sheet-head, .cert-card) {
+.app :is(.land, .topside, .tabs, .arrival-mast, .sheet-head, .cert-card),
+.sheet .sheet-head {
   color-scheme: dark;
   --ink: var(--top-ink);
   --soft: var(--top-soft);
@@ -216,16 +341,33 @@ body {
   --deep: var(--top-field);
   --shelf: var(--top-picked);
   --warn: var(--top-warn);
+  --surface: rgb(255 255 255 / 0.05);
+  --surface-2: rgb(255 255 255 / 0.08);
+  --hover: rgb(255 255 255 / 0.07);
+  --line: rgb(255 255 255 / 0.1);
+  --field: var(--top-field);
+  --field-line: rgb(255 255 255 / 0.18);
+  --act-soft: rgb(213 233 243 / 0.14);
+  --warn-soft: rgb(255 162 149 / 0.14);
+  --ring: rgb(213 233 243 / 0.35);
   background: var(--top);
   color: var(--ink);
 }
 
+/* The mast: stays at the top while the page moves under it. */
 .land {
+  position: sticky;
+  z-index: 1050;
+  top: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 34px;
-  padding: 18px var(--gutter) 8px;
+  gap: 8px 28px;
+  padding: 12px var(--gutter);
+  border-bottom: 1px solid transparent;
+  background: color-mix(in srgb, var(--top) 86%, transparent);
+  backdrop-filter: saturate(1.4) blur(14px);
+  -webkit-backdrop-filter: saturate(1.4) blur(14px);
 }
 
 .land.spread {
@@ -236,58 +378,51 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 25px;
+  font-size: 23px;
   font-weight: 800;
   line-height: 1;
 }
 
 .brand svg {
-  width: 44px;
+  width: 40px;
 }
 
-.land nav {
-  display: flex;
+.mast-nav {
   flex: 1;
-  flex-wrap: wrap;
-  gap: 4px;
+  min-width: 0;
 }
 
-.land nav a {
-  padding: 10px 14px;
-  font-size: 19px;
-  font-weight: 500;
+.nav-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
 }
 
-.land nav a[aria-current] {
-  box-shadow: inset 0 -3px var(--ink);
-  font-weight: 800;
-}
-
-.land nav a:hover {
-  box-shadow: inset 0 -3px var(--soft);
-}
-
-.count {
-  display: inline-block;
-  min-width: 23px;
-  margin-left: 4px;
-  padding: 0 4px;
-  border-radius: 12px;
-  background: var(--badge);
-  color: var(--on-badge);
-  font-size: 15px;
-  font-weight: 800;
-  line-height: 21px;
-  text-align: center;
+.mast-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .who {
-  max-width: 220px;
-  padding: 10px 0;
+  max-width: 240px;
+  border-radius: var(--dv-radius-full);
+}
+
+.who-name {
   overflow: hidden;
-  font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.who .avatar {
+  background: linear-gradient(145deg, var(--top-act), #6aa6c6);
+}
+
+.who .avatar [data-slot="fallback"] {
+  color: var(--on-top-act);
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .topside {
@@ -296,38 +431,56 @@ body {
   align-items: end;
   justify-content: space-between;
   gap: 14px 24px;
-  padding: 10px var(--gutter) 6px;
+  padding: 18px var(--gutter) 10px;
 }
 
 .topside > div {
   min-width: 0;
 }
 
-/* The waterline and the swell. Both are 200% wide and drift, never showing an end. */
+/*
+  The waterline and the swell. Each wave is drawn two view widths long and slides by exactly one at a
+  steady pace, so it loops without a seam; layers run at different speeds and directions, like real swell.
+*/
 .tide {
   position: relative;
   flex: none;
-  height: 26px;
+  height: 44px;
+  margin-top: -1px;
   overflow: hidden;
   background: var(--top);
 }
 
-.app .tide svg {
+.app .tide svg,
+.app .swell svg {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 200%;
+  inset: 0;
+  width: 100%;
   max-width: none;
-  height: 27px;
-  animation: tide-drift 22s ease-in-out infinite alternate;
+  height: 100%;
+  overflow: visible;
+}
+
+.wave {
+  animation: wave-slide var(--wave-time, 24s) linear infinite;
   will-change: transform;
 }
 
 .tide .back {
+  --wave-time: 26s;
   fill: var(--wave-back);
+  opacity: 0.55;
+}
+
+.tide .mid {
+  --wave-time: 19s;
+  fill: color-mix(in srgb, var(--wave-back) 45%, var(--shoal));
+  opacity: 0.8;
+  animation-direction: reverse;
 }
 
 .tide .front {
+  --wave-time: 34s;
   fill: var(--shoal);
 }
 
@@ -347,19 +500,77 @@ body {
   height: 420px;
 }
 
-.app .swell svg {
-  width: 200%;
-  max-width: none;
-  height: 100%;
+.swell .wave {
   fill: var(--swell);
-  animation: tide-drift 30s ease-in-out infinite alternate;
-  will-change: transform;
 }
 
-@keyframes tide-drift {
+.swell .far {
+  --wave-time: 70s;
+  opacity: 0.1;
+}
+
+.swell .near {
+  --wave-time: 52s;
+  opacity: 0.13;
+  animation-direction: reverse;
+}
+
+@keyframes wave-slide {
   to {
-    transform: translateX(-18%);
+    transform: translateX(-1440px);
   }
+}
+
+/* Open water: one fall from the shallows to the floor colour, with faint drifting contours. */
+.depth-water {
+  position: relative;
+  flex: none;
+  min-height: 260px;
+  overflow: hidden;
+  background: linear-gradient(to bottom, var(--shoal) 0%, var(--mid) 30%, var(--shelf) 62%, var(--water-floor, var(--deep)) 100%);
+}
+
+/* Light from the surface, fading with depth. */
+.depth-water::before {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(60% 90% at 18% -10%, rgb(255 255 255 / 0.07), transparent 70%),
+    radial-gradient(45% 80% at 62% -15%, rgb(255 255 255 / 0.05), transparent 70%),
+    radial-gradient(40% 70% at 92% -10%, rgb(255 255 255 / 0.04), transparent 70%);
+  content: "";
+  mask-image: linear-gradient(to bottom, transparent, black 60px);
+  pointer-events: none;
+}
+
+.app .depth-contours {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.depth-contour {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.09;
+  animation: wave-slide 60s linear infinite;
+}
+
+.depth-contour.lower {
+  opacity: 0.06;
+  animation-duration: 80s;
+  animation-direction: reverse;
+}
+
+.depth-water-content {
+  position: relative;
+  padding: 24px var(--gutter);
 }
 
 /* Water */
@@ -387,7 +598,7 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 14px 24px;
+  gap: 12px 20px;
 }
 
 .between {
@@ -409,11 +620,6 @@ body {
   gap: 14px;
 }
 
-.stack > .btn,
-.stack > .link {
-  align-self: flex-start;
-}
-
 .cols {
   display: flex;
   flex-wrap: wrap;
@@ -433,288 +639,166 @@ body {
   flex-grow: 1;
 }
 
-/* Controls */
-.btn,
-.app a.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  max-width: 100%;
-  padding: 8px 20px;
-  border: 2px solid var(--act);
-  border-radius: 3px;
-  background: var(--act);
-  color: var(--on-act);
-  font-weight: 700;
-  line-height: 1.2;
-  text-align: center;
-  cursor: pointer;
+/* Surfaces: content sits on a raised card. */
+.card {
+  min-width: 0;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--dv-radius-lg);
+  background: var(--surface);
+  box-shadow: var(--dv-shadow-sm);
 }
 
-.btn.line,
-.app a.btn.line {
-  background: transparent;
-  color: var(--act);
-}
-
-.btn:hover:not(:disabled) {
-  box-shadow: inset 0 -4px rgb(0 0 0 / 0.28);
-}
-
-.btn.line:hover:not(:disabled) {
-  box-shadow: inset 0 -4px var(--act);
-}
-
-/* Unavailable is drawn in soft ink rather than faded, so it stays readable. */
-.btn:disabled,
-.btn.line:disabled {
-  border-color: var(--soft);
-  background: transparent;
-  color: var(--soft);
-  cursor: not-allowed;
-}
-
-.link,
-.app a.link,
-.app button.link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  max-width: 100%;
+.card.flush {
   padding: 0;
-  border: 0;
-  background: none;
-  color: var(--act);
-  font-weight: 700;
-  text-align: start;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  cursor: pointer;
+  overflow: hidden;
 }
 
-.app a.link[aria-current],
-.app button.link.ink {
-  color: var(--ink);
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
 }
 
-.link:hover {
-  text-decoration-thickness: 3px;
+.card > .h2,
+.card-head > .h2 {
+  font-size: 20px;
 }
 
-.app button.link:disabled {
-  color: var(--soft);
-  text-decoration: none;
-  cursor: not-allowed;
+/* Tiles: one figure and its name. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
 }
 
-.app a.link.inline,
-.app button.link.inline {
-  display: inline;
-  min-height: 0;
-}
-
-.field {
+.tile {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--dv-radius);
+  background: var(--surface);
+}
+
+.tile-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   color: var(--soft);
-  font-size: 15px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 
-.field input,
-.field select,
-.field textarea {
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
-  padding: 8px 10px;
-  border: 1px solid var(--soft);
-  border-radius: 3px;
-  background: var(--deep);
-  color: var(--ink);
-  font-size: 18px;
-  font-weight: 500;
+.tile-label .nav-icon {
+  width: 15px;
+  height: 15px;
 }
 
-.field textarea {
-  resize: vertical;
-}
-
-.field ::placeholder {
-  color: var(--soft);
-  font-weight: 400;
-  opacity: 1;
-}
-
-.field.need {
-  color: var(--warn);
+.tile-value {
+  font-size: 26px;
   font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
 }
 
-.field.need input,
-.field.need textarea {
-  border: 2px solid var(--warn);
+.tile-sub {
+  overflow: hidden;
+  color: var(--soft);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
+a.tile {
+  transition:
+    border-color 150ms var(--ease),
+    background-color 150ms var(--ease);
+}
+
+a.tile:hover {
+  border-color: var(--act);
+  background: var(--hover);
+}
+
+/*
+  Controls are Nuxt UI components (UButton, UInput, USelect, UCheckbox, UFormField...), themed through the
+  --ui-* bridge above. What is left here is layout around them and the "required, still empty" state.
+*/
 .form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-content: start;
-  gap: 14px 18px;
+  gap: 16px 18px;
 }
 
 .form .wide {
   grid-column: 1 / -1;
 }
 
-.check {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  cursor: pointer;
+.stack > [data-slot="root"]:is(button, a),
+.stack > button,
+.stack > a.self-start {
+  align-self: flex-start;
 }
 
-.check input {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin: 0;
-  accent-color: var(--act);
+/*
+  A required field that is still empty only turns red once the diver has been in it and left,
+  or tried to send the form. Before that it says "required" in its label and nothing more.
+*/
+.field.need:is([data-touched], form[data-tried] *) [data-slot="label"] {
+  color: var(--warn);
 }
 
-.suggest {
-  position: relative;
+.field.need:is([data-touched], form[data-tried] *) :is(input, textarea) {
+  --tw-ring-color: var(--warn);
+  box-shadow:
+    inset 0 0 0 1px var(--warn),
+    0 0 0 3px var(--warn-soft);
 }
 
-.suggest-list {
-  position: absolute;
-  z-index: 700;
-  top: calc(100% + 2px);
-  right: 0;
-  left: 0;
-  max-height: 264px;
-  overflow-y: auto;
-  border: 1px solid var(--soft);
-  border-radius: 3px;
-  background: var(--deep);
-}
-
-.suggest-list li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 2px 12px;
-  min-height: 44px;
-  padding: 10px;
-  color: var(--ink);
-  font-size: 18px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.suggest-list li[aria-selected="true"] {
-  background: var(--shelf);
-}
-
-/* Messages sit in the water as a band; only trouble is red. */
+/* Messages: a callout under the waterline (UAlert); only trouble is red. */
 .note {
-  display: flex;
   flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 24px;
-  padding: 10px var(--gutter);
-  background: var(--shoal);
-  font-weight: 700;
-  overflow-wrap: anywhere;
+  width: auto;
+  margin: 14px var(--gutter) 0;
 }
 
-.note.bad {
-  background: var(--warn);
-  color: var(--on-warn);
-}
-
-.note.bad .link {
-  color: var(--on-warn);
-}
-
-/* Logbook lines */
-.scroll {
-  position: relative;
-  max-width: 100%;
-  overflow-x: auto;
-}
-
-.log {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-}
-
-.log th {
-  padding: 8px 12px;
+/* Tables (UTable): numbers line up, rows breathe, and the latest or overdue line is marked on its left edge. */
+.app [data-slot="th"] {
   color: var(--soft);
-  font-size: 15px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
-.log th button {
-  min-height: 36px;
-  padding: 0;
-  border: 0;
-  background: none;
-  font-weight: inherit;
+.app [data-slot="thead"] {
+  background: var(--surface-2);
 }
 
-.log th button:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-.log th[aria-sort] button {
-  color: var(--ink);
-}
-
-.log td {
-  padding: 10px 12px;
-  border-top: 1px solid var(--rule);
+.app [data-slot="td"] {
   white-space: nowrap;
 }
 
-.log td.free {
-  min-width: 160px;
-  max-width: 320px;
-  overflow-wrap: break-word;
-  white-space: normal;
+.app tr.overdue td {
+  background: var(--warn-soft);
 }
 
-.log .n {
-  text-align: right;
-}
-
-.log .site {
-  font-size: 20px;
-  font-weight: 700;
-}
-
-.log tr.sel td,
-.log tbody tr.open:hover td {
-  background: var(--shelf);
-}
-
-.log tr.open {
-  cursor: pointer;
+.app tr.overdue td:first-child {
+  box-shadow: inset 3px 0 var(--warn);
 }
 
 .list > li {
   padding: 12px 0;
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--line);
 }
 
 .list > li:first-child {
@@ -724,7 +808,7 @@ body {
 .kv {
   display: grid;
   grid-template-columns: minmax(110px, max-content) minmax(0, 1fr);
-  gap: 9px 16px;
+  gap: 10px 20px;
 }
 
 .kv dt {
@@ -733,25 +817,38 @@ body {
 
 .kv dd {
   min-width: 0;
-  font-weight: 700;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .readings {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 44px;
+  gap: 10px;
+}
+
+.readings p {
+  min-width: 108px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--dv-radius);
+  background: var(--surface);
 }
 
 .readings strong {
   display: block;
-  font-size: 30px;
+  font-size: 24px;
   font-weight: 700;
-  line-height: 1.1;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
 }
 
 .readings span {
   color: var(--soft);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 
 /* Drawings */
@@ -769,7 +866,8 @@ body {
 
 .app svg text {
   fill: var(--ink);
-  font-family: "Alegreya Sans", sans-serif;
+  /* Labels in drawings keep the chart lettering; their room is measured for it. */
+  font-family: var(--font-display);
 }
 
 .app svg .t-soft {
@@ -819,11 +917,12 @@ body {
   stroke: var(--ink);
   stroke-linejoin: round;
   stroke-width: 2;
+  transition: fill-opacity 150ms var(--ease);
 }
 
 .profile.now {
   fill: var(--act);
-  fill-opacity: 0.16;
+  fill-opacity: 0.18;
   stroke: var(--act);
   stroke-width: 3;
 }
@@ -874,46 +973,21 @@ body {
 }
 
 .dive-mark:hover .profile {
-  fill-opacity: 0.25;
+  fill-opacity: 0.3;
 }
 
-/* Dialogs */
+/* Dialogs (UModal): the head stands topside, on the navy, like every page. */
 .sheet {
-  width: min(680px, calc(100vw - 24px));
-  max-width: none;
-  max-height: calc(100vh - 24px);
-  margin: auto;
-  padding: 0;
-  border: 0;
-  border-radius: 3px;
-  background: var(--deep);
   color: var(--ink);
-  overflow-y: auto;
-}
-
-.sheet.wide {
-  width: min(1000px, calc(100vw - 24px));
-}
-
-.sheet::backdrop {
-  background: var(--veil);
-}
-
-/* Dark on dark, a dialog needs an edge. */
-:root[data-theme="dark"] .sheet {
-  border: 1px solid var(--wave-back);
+  font-family: var(--font-ui);
 }
 
 .sheet .sheet-head {
-  display: flex;
-  align-items: start;
-  justify-content: space-between;
-  gap: 12px 24px;
-  padding: 20px var(--gutter) 4px;
+  background: var(--top);
 }
 
-.sheet .pad {
-  padding-top: 18px;
+.sheet .sheet-head .h2 {
+  font-size: 22px;
 }
 
 /* Phone tabs */
@@ -927,10 +1001,10 @@ body {
   }
 
   .land {
-    gap: 4px 20px;
+    gap: 8px 16px;
   }
 
-  .land nav {
+  .land .mast-nav {
     flex-basis: 100%;
     order: 3;
   }
@@ -943,18 +1017,19 @@ body {
 /* Phone */
 @media (max-width: 700px) {
   :root {
-    --gutter: 18px;
+    --gutter: 16px;
   }
 
   .land {
     justify-content: space-between;
     gap: 8px 12px;
-    padding-top: 14px;
-    padding-bottom: 4px;
+    padding-top: 10px;
+    padding-bottom: 10px;
   }
 
-  .land nav,
-  .land .who {
+  .land .mast-nav,
+  .land .who,
+  .land .theme-toggle {
     display: none;
   }
 
@@ -967,10 +1042,6 @@ body {
     flex: none;
   }
 
-  .land > .btn {
-    min-width: 0;
-  }
-
   .pad {
     padding-top: 16px;
     padding-bottom: 16px;
@@ -978,7 +1049,25 @@ body {
 
   .h1,
   .h1.display {
-    font-size: 34px;
+    font-size: 32px;
+  }
+
+  .card {
+    padding: 16px;
+    border-radius: var(--dv-radius);
+  }
+
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .tile {
+    padding: 10px 12px;
+  }
+
+  .tile-value {
+    font-size: 21px;
   }
 
   .form:not(.pair) {
@@ -986,7 +1075,17 @@ body {
   }
 
   .readings {
-    gap: 8px 30px;
+    gap: 8px;
+  }
+
+  .readings p {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 8px 10px;
+  }
+
+  .readings strong {
+    font-size: 20px;
   }
 
   .main,
@@ -1006,48 +1105,72 @@ body {
     left: 0;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    padding-bottom: env(safe-area-inset-bottom);
+    padding: 4px 4px env(safe-area-inset-bottom);
+    border-top: 1px solid var(--line);
+    background: color-mix(in srgb, var(--top) 90%, transparent);
+    backdrop-filter: saturate(1.4) blur(14px);
+    -webkit-backdrop-filter: saturate(1.4) blur(14px);
   }
 
   .tabs a {
     position: relative;
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
+    gap: 3px;
     min-width: 0;
-    min-height: 64px;
-    font-size: 15px;
+    min-height: 56px;
+    border-radius: var(--dv-radius);
+    color: var(--soft);
+    font-size: 11px;
     font-weight: 500;
     white-space: nowrap;
   }
 
-  .tabs a[aria-current] {
-    box-shadow: inset 0 3px var(--ink);
-    font-weight: 800;
+  .tabs .tab-icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 28px;
+    border-radius: var(--dv-radius-full);
+    transition: background-color 150ms var(--ease);
   }
 
-  .tabs .count {
-    margin-left: 4px;
+  .tabs .nav-icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .tabs a[aria-current] {
+    color: var(--ink);
+    font-weight: 700;
+  }
+
+  .tabs a[aria-current] .tab-icon {
+    background: var(--act-soft);
+    color: var(--act);
   }
 }
 
 @media (max-width: 374px) {
   .tabs a {
-    font-size: 14px;
+    font-size: 10px;
   }
 
-  .tabs .count {
-    position: absolute;
-    top: 3px;
-    right: 3px;
-    margin: 0;
+  .tabs .tab-icon {
+    width: 44px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app .tide svg,
-  .app .swell svg {
+  .wave,
+  .depth-contour {
+    animation: none;
+  }
+
+  .app > main > .page {
     animation: none;
   }
 }
@@ -1056,63 +1179,61 @@ body {
   .tabs,
   .tide,
   .swell,
-  .land nav {
+  .land .mast-nav {
     display: none;
+  }
+
+  .land {
+    position: static;
   }
 }
 
 /* Tables with actions; on a phone each line folds into a short list. */
-.log .line-actions {
-  vertical-align: middle;
-}
-
-.log .line-actions > .link + .link {
-  margin-left: 18px;
+.line-actions-inner {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
 }
 
 @media (max-width: 700px) {
-  .log.folds,
-  .log.folds tbody,
-  .log.folds tr,
-  .log.folds td {
+  .app table.folds,
+  .app table.folds tbody,
+  .app table.folds tr,
+  .app table.folds td {
     display: block;
     width: auto;
     max-width: none;
   }
 
-  .log.folds thead {
+  .app table.folds thead {
     display: none;
   }
 
-  .log.folds tr {
-    padding: 10px 0;
-    border-top: 1px solid var(--rule);
+  .app table.folds tr {
+    padding: 12px 6px;
   }
 
-  .log.folds tr.sel {
-    background: var(--shelf);
-  }
-
-  .log.folds td {
+  .app table.folds td {
     padding: 2px 8px;
     border: 0;
+    text-align: left;
     white-space: normal;
     overflow-wrap: anywhere;
   }
 
-  .log.folds td[data-label]::before {
-    margin-right: 10px;
-    color: var(--soft);
-    content: attr(data-label);
+  .app table.folds tr.overdue td,
+  .app table.folds tr.overdue td:first-child {
+    background: none;
+    box-shadow: none;
   }
 
-  .log.folds .line-actions {
-    display: flex;
+  .app table.folds tr.overdue {
+    background: var(--warn-soft);
+  }
+
+  .line-actions-inner {
     flex-wrap: wrap;
-    gap: 0 18px;
-  }
-
-  .log.folds .line-actions > .link + .link {
-    margin-left: 0;
+    padding-top: 6px;
   }
 }

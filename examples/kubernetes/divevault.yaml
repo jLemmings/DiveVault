@@ -16,6 +16,10 @@ data:
   # effective cluster-wide limit is roughly 3x these values.
   RATE_LIMIT_LOGIN_PER_WINDOW: "10"
   RATE_LIMIT_REGISTER_PER_WINDOW: "5"
+  RATE_LIMIT_LOGIN_PER_ACCOUNT_PER_WINDOW: "10"
+  # /metrics is unauthenticated: keep METRICS_ENABLED off unless your ingress
+  # blocks /metrics and only Prometheus reaches the pods directly.
+  METRICS_ENABLED: "disabled"
   DEMO_MODE: "false"
   RATE_LIMIT_WINDOW_SECONDS: "60"
   RATE_LIMIT_CLI_REQUEST_PER_WINDOW: "30"
@@ -29,7 +33,9 @@ metadata:
   name: divevault-secrets
 type: Opaque
 stringData:
-  DATABASE_URL: "postgresql://dive:dive@postgres:5432/dive"
+  # Required: use the credentials of a dedicated database user with a random
+  # password. The placeholder below does not work against a real server.
+  DATABASE_URL: "postgresql://divevault:replace-me-with-a-random-password@postgres:5432/divevault"
   # Required: at least 32 random characters, e.g. `openssl rand -base64 48`.
   # The backend refuses to start with a placeholder or short secret.
   AUTH_JWT_SECRET: "replace-me-with-a-random-secret"

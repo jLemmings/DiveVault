@@ -207,28 +207,42 @@ export default {
         <p class="soft big wrap-anywhere-text">{{ shownEmail }}</p>
       </div>
       <div class="row">
-        <button type="button" class="link" :disabled="!loaded" @click="editingDetails = true">{{ $tx("Edit details") }}</button>
-        <button type="button" class="link" @click="$emit('password')">{{ $tx("Change password") }}</button>
-        <button type="button" class="link" @click="$emit('sign-out')">{{ $tx("Sign out") }}</button>
+        <UButton color="neutral" variant="outline" icon="i-lucide-pencil" :disabled="!loaded" @click="editingDetails = true">{{
+          $tx("Edit details")
+        }}</UButton>
+        <UButton color="neutral" variant="outline" icon="i-lucide-key-round" @click="$emit('password')">{{
+          $tx("Change password")
+        }}</UButton>
+        <UButton color="neutral" variant="ghost" icon="i-lucide-log-out" @click="$emit('sign-out')">{{ $tx("Sign out") }}</UButton>
       </div>
     </div>
     <tide-line />
     <account-nav current="diver" />
-    <div v-if="!loaded && loadError" class="note bad" role="alert">
-      <p>{{ $tx(loadError) }}</p>
-      <button type="button" class="link" @click="$emit('retry')">{{ $tx("Try again") }}</button>
-    </div>
+    <UAlert
+      v-if="!loaded && loadError"
+      class="note"
+      color="error"
+      variant="subtle"
+      icon="i-lucide-circle-alert"
+      role="alert"
+      :title="$tx(loadError)"
+      :actions="[{ label: $tx('Try again'), color: 'error', variant: 'outline', onClick: () => $emit('retry') }]"
+    />
     <chart-note :status="status" :error="error" />
 
     <section class="mid pad stack">
       <div class="row between">
         <h2 class="h2">{{ $tx("Certification cards") }}</h2>
-        <button type="button" class="btn line" :disabled="!loaded" @click="editingCard = { card: null }">{{ $tx("Add a card") }}</button>
+        <UButton color="neutral" variant="outline" icon="i-lucide-plus" :disabled="!loaded" @click="editingCard = { card: null }">{{
+          $tx("Add a card")
+        }}</UButton>
       </div>
-      <label v-if="cardFinder" class="field card-find">{{ $tx("Find a card") }}<input v-model="cardQuery" type="search" /></label>
+      <UFormField v-if="cardFinder" class="card-find" :label="$tx('Find a card')"
+        ><UInput v-model="cardQuery" type="search" icon="i-lucide-search"
+      /></UFormField>
       <p v-if="loaded && !cards.length" class="big">{{ $tx("Keep your cards here, with the PDF, for the next dive centre that asks.") }}</p>
       <ul v-else class="row cert-cards">
-        <li v-for="card in shownCards" :key="card.id" class="stack cert-card">
+        <UCard v-for="card in shownCards" :key="card.id" as="li" class="cert-card" :ui="{ body: 'stack' }">
           <p class="h2 wrap-anywhere-text">{{ card.certification_name || card.company }}</p>
           <dl class="kv">
             <template v-if="card.company">
@@ -249,13 +263,22 @@ export default {
             </template>
           </dl>
           <div class="row">
-            <button v-if="hasPdf[card.id]" type="button" class="link" @click="openPdf(card)">{{ $tx("Open PDF") }}</button>
-            <button v-else type="button" class="link" :disabled="uploadingId !== null" @click="attach(card)">
+            <UButton v-if="hasPdf[card.id]" size="sm" icon="i-lucide-file-text" @click="openPdf(card)">{{ $tx("Open PDF") }}</UButton>
+            <UButton
+              v-else
+              size="sm"
+              icon="i-lucide-paperclip"
+              :loading="uploadingId === card.id"
+              :disabled="uploadingId !== null"
+              @click="attach(card)"
+            >
               {{ uploadingId === card.id ? $tx("Attaching…") : $tx("Attach PDF") }}
-            </button>
-            <button type="button" class="link" @click="editingCard = { card }">{{ $tx("Edit") }}</button>
+            </UButton>
+            <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-pencil" @click="editingCard = { card }">{{
+              $tx("Edit")
+            }}</UButton>
           </div>
-        </li>
+        </UCard>
       </ul>
       <input ref="pdfInput" hidden type="file" accept="application/pdf,.pdf" @change="uploadPdf" />
     </section>
@@ -279,20 +302,27 @@ export default {
         :disabled="!loaded"
         :save="(list) => saveList('guides', list)"
       />
-      <form class="stack diver-sharing" @submit.prevent="saveSharing">
+      <form class="stack card diver-sharing" @submit.prevent="saveSharing">
         <h2 class="h2">{{ $tx("Public logbook") }}</h2>
-        <label class="check">
-          <input v-model="sharing.enabled" type="checkbox" :disabled="!loaded" />{{ $tx("Anyone with the link can see my dives") }}
-        </label>
-        <label class="field">{{ $tx("Link name") }}<input v-model="sharing.slug" autocapitalize="none" :disabled="!loaded" /></label>
+        <UCheckbox v-model="sharing.enabled" :disabled="!loaded" :label="$tx('Anyone with the link can see my dives')" />
+        <UFormField :label="$tx('Link name')"><UInput v-model="sharing.slug" autocapitalize="none" :disabled="!loaded" /></UFormField>
         <p v-if="sharing.enabled" class="soft small">{{ $tx("Dive notes, buddy and guide names can be seen too.") }}</p>
         <div class="row">
-          <button class="btn" type="submit" :disabled="!loaded || sharingSaving">
+          <UButton type="submit" :loading="sharingSaving" :disabled="!loaded">
             {{ sharingSaving ? $tx("Saving…") : $tx("Save sharing") }}
-          </button>
+          </UButton>
           <template v-if="publicUrl">
-            <button type="button" class="link" @click="copyLink">{{ $tx("Copy link") }}</button>
-            <a class="link" :href="publicUrl" target="_blank" rel="noreferrer">{{ $tx("See it") }}</a>
+            <UButton color="neutral" variant="outline" icon="i-lucide-copy" @click="copyLink">{{ $tx("Copy link") }}</UButton>
+            <UButton
+              color="neutral"
+              variant="ghost"
+              trailing-icon="i-lucide-arrow-up-right"
+              :to="publicUrl"
+              target="_blank"
+              rel="noreferrer"
+            >
+              {{ $tx("See it") }}
+            </UButton>
           </template>
         </div>
       </form>
@@ -349,7 +379,8 @@ export default {
 }
 
 .diver-people {
-  gap: 28px 56px;
+  align-items: start;
+  gap: 20px;
   padding-bottom: 110px;
 }
 
