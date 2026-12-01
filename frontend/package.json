@@ -39,5 +39,10 @@
     "postcss": "^8.5.33",
     "prettier": "^3.10.1",
     "tailwindcss": "^4.3.5"
+  },
+  "overrides": {
+    "readdir-glob": {
+      "minimatch": "^11.0.10"
+    }
   }
 }
