@@ -1,6 +1,7 @@
 <script>
 import { logbookRequirementFieldOptions, missingImportFields } from "~/shared/utils/core.js";
 import { phoneScreen } from "~/shared/composables/phone-screen.js";
+import { sendKeys } from "~/shared/utils/format.js";
 import TideLine from "~/shared/components/chart/TideLine.vue";
 import ChartNote from "~/shared/components/chart/ChartNote.vue";
 import SiteField from "~/shared/components/logbook/SiteField.vue";
@@ -35,7 +36,7 @@ export default {
   },
   emits: ["change", "create", "cancel"],
   data() {
-    return { tankSizes: TANK_SIZES, step: 1, attempted: false };
+    return { tankSizes: TANK_SIZES, step: 1, attempted: false, keys: sendKeys() };
   },
   computed: {
     issues() {
@@ -102,24 +103,31 @@ export default {
 </script>
 
 <template>
-  <form class="page manual" :class="`step-${step}`" novalidate @submit.prevent="submit">
+  <form
+    class="page manual"
+    :class="`step-${step}`"
+    novalidate
+    @submit.prevent="submit"
+    @keydown.enter.ctrl.exact.prevent="submit"
+    @keydown.enter.meta.exact.prevent="submit"
+  >
     <header class="land spread phone-only">
       <h1 class="h1">{{ $tx("Log a dive") }}</h1>
       <UButton variant="link" @click="$emit('cancel')">{{ $tx("Cancel") }}</UButton>
     </header>
     <div class="topside manual-top">
-      <div class="desk-only">
+      <div class="desk-only manual-title">
         <div>
           <h1 class="h1">{{ $tx("Log a dive") }}</h1>
           <p class="soft big">{{ $tx("Fill it in the way you dived it: in, down, and up.") }}</p>
         </div>
       </div>
       <site-field
-        v-if="isPhone && step === 1"
+        v-if="!isPhone || step === 1"
         class="manual-site"
         :model-value="draft.site"
         :label="$tx('Dive site, required')"
-        :placeholder="$tx('Choose or type a site')"
+        :placeholder="isPhone ? $tx('Choose or type a site') : $tx('Choose a saved site or type a new one')"
         :sites="diveSites"
         :create-site="createDiveSite"
         :search-location="searchLocation"
@@ -163,7 +171,6 @@ export default {
               type="number"
               min="0"
               max="400"
-              placeholder="200"
               :model-value="draft.beginPressureBar"
               @update:model-value="change('beginPressureBar', $event)"
           /></UFormField>
@@ -173,21 +180,10 @@ export default {
         <legend class="h2">{{ $tx("At the bottom") }}</legend>
         <div class="leg-fields">
           <UFormField :label="isPhone ? $tx('Max depth, m') : $tx('Max depth, metres')"
-            ><UInput
-              type="number"
-              min="0"
-              step="0.1"
-              placeholder="18.0"
-              :model-value="draft.maxDepthM"
-              @update:model-value="change('maxDepthM', $event)"
+            ><UInput type="number" min="0" step="0.1" :model-value="draft.maxDepthM" @update:model-value="change('maxDepthM', $event)"
           /></UFormField>
           <UFormField :label="$tx('Water, °C')"
-            ><UInput
-              type="number"
-              step="any"
-              placeholder="26"
-              :model-value="draft.temperatureC"
-              @update:model-value="change('temperatureC', $event)"
+            ><UInput type="number" step="any" :model-value="draft.temperatureC" @update:model-value="change('temperatureC', $event)"
           /></UFormField>
         </div>
       </fieldset>
@@ -199,7 +195,6 @@ export default {
               type="number"
               min="1"
               step="any"
-              placeholder="45"
               :model-value="draft.durationMinutes"
               @update:model-value="change('durationMinutes', $event)"
           /></UFormField>
@@ -208,7 +203,6 @@ export default {
               type="number"
               min="0"
               max="400"
-              placeholder="70"
               :model-value="draft.endPressureBar"
               @update:model-value="change('endPressureBar', $event)"
           /></UFormField>
@@ -219,21 +213,7 @@ export default {
     <div class="cols pad manual-words">
       <section class="main stack card manual-about">
         <h2 class="h2">{{ $tx("About the dive") }}</h2>
-        <dive-fields :draft="draft" manual :required="requiredFields" :buddies="buddies" :guides="guides" @change="change">
-          <template #before>
-            <site-field
-              v-if="!isPhone"
-              class="span-two"
-              :model-value="draft.site"
-              :label="$tx('Dive site, required')"
-              :placeholder="$tx('Choose a saved site or type a new one')"
-              :sites="diveSites"
-              :create-site="createDiveSite"
-              :search-location="searchLocation"
-              @update:model-value="change('site', $event)"
-            />
-          </template>
-        </dive-fields>
+        <dive-fields :draft="draft" manual :required="requiredFields" :buddies="buddies" :guides="guides" @change="change" />
         <UFormField class="field" :class="{ need: notesNeeded }" :label="notesNeeded ? $tx('Notes, required') : $tx('Notes')"
           ><UTextarea
             rows="3"
@@ -242,28 +222,43 @@ export default {
             @update:model-value="change('notes', $event)"
         /></UFormField>
       </section>
-      <section class="side stack card manual-end">
-        <template v-if="equipmentEnabled && (!isPhone || step === 2)">
-          <h2 class="h2">{{ $tx("Your usual kit") }}</h2>
-          <kit-list :equipment="equipment" :selected="draft.equipment_ids" :date="startedAt" @change="change('equipment_ids', $event)" />
-        </template>
-        <ul v-if="attempted && stepIssues.length" class="warn" role="alert">
-          <li v-for="issue in stepIssues" :key="issue.text">{{ issue.text }}</li>
-        </ul>
-        <div class="row">
-          <UButton type="submit" :disabled="creating">
-            <template v-if="creating">{{ $tx("Saving…") }}</template>
-            <template v-else-if="isPhone && step === 1">{{ $tx("Next: people and notes") }}</template>
-            <template v-else>{{ $tx("Add to logbook") }}</template>
-          </UButton>
-          <UButton color="neutral" variant="ghost" @click="$emit('cancel')" class="desk-only">{{ $tx("Cancel") }}</UButton>
-        </div>
+      <section v-if="equipmentEnabled && (!isPhone || step === 2)" class="side stack card manual-end">
+        <h2 class="h2">{{ $tx("Your usual kit") }}</h2>
+        <kit-list :equipment="equipment" :selected="draft.equipment_ids" :date="startedAt" @change="change('equipment_ids', $event)" />
       </section>
+    </div>
+
+    <div class="pad stack manual-actions">
+      <ul v-if="attempted && stepIssues.length" class="warn" role="alert">
+        <li v-for="issue in stepIssues" :key="issue.text">{{ issue.text }}</li>
+      </ul>
+      <div class="row">
+        <UButton type="submit" size="lg" :disabled="creating">
+          <template v-if="creating">{{ $tx("Saving…") }}</template>
+          <template v-else-if="isPhone && step === 1">{{ $tx("Next: people and notes") }}</template>
+          <template v-else>{{ $tx("Add to logbook") }}</template>
+        </UButton>
+        <UButton color="neutral" variant="ghost" size="lg" @click="$emit('cancel')" class="desk-only">{{ $tx("Cancel") }}</UButton>
+        <span class="soft small desk-only" aria-hidden="true">{{ $tx("{keys} saves", { keys }) }}</span>
+      </div>
     </div>
   </form>
 </template>
 
 <style>
+.manual-top {
+  align-items: flex-start;
+}
+
+.manual-title {
+  flex: 1 1 320px;
+}
+
+.manual-site {
+  flex: 1 1 280px;
+  max-width: 440px;
+}
+
 .manual-when {
   display: grid;
   grid-template-columns: minmax(0, 160px) minmax(0, 132px);
@@ -277,9 +272,11 @@ export default {
   align-items: flex-start;
   justify-content: space-between;
   gap: 14px 24px;
-  min-height: 380px;
-  padding: 20px var(--gutter) 26px;
+  min-height: 300px;
+  margin: 0 var(--gutter);
+  padding: 24px;
   overflow: hidden;
+  border-radius: var(--dv-radius-water);
 }
 
 .app .descent-water {
@@ -294,10 +291,9 @@ export default {
   position: relative;
   flex: 0 1 240px;
   padding: 12px 16px 16px;
-  border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
+  border: 1px solid var(--line);
   border-radius: var(--dv-radius-lg);
-  background: color-mix(in srgb, var(--surface) 72%, transparent);
-  box-shadow: var(--dv-shadow);
+  background: var(--w-panel);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
@@ -317,7 +313,7 @@ export default {
 
 .leg-bottom {
   flex-basis: 300px;
-  margin-top: 150px !important;
+  margin-top: 96px !important;
 }
 
 .leg-bottom .leg-fields {
@@ -334,6 +330,15 @@ export default {
   flex-basis: 260px;
 }
 
+.manual-actions {
+  padding-top: 0;
+  padding-bottom: 40px;
+}
+
+.manual-actions > .row {
+  gap: 10px 14px;
+}
+
 @media (max-width: 1000px) {
   .descent-water path {
     display: none;
@@ -341,6 +346,11 @@ export default {
 }
 
 @media (max-width: 700px) {
+  .manual-site {
+    flex: none;
+    max-width: none;
+  }
+
   .manual-top {
     display: flex;
     flex-direction: column;
@@ -408,14 +418,25 @@ export default {
     display: none;
   }
 
-  .manual-end .btn {
-    flex: 1;
+  .step-1 .manual-words {
+    display: none;
   }
 
-  .step-1 .manual-words {
+  /* On a phone the next step, or saving, stays in reach at the foot of the screen. */
+  .manual-actions {
+    position: sticky;
+    z-index: 5;
+    bottom: 0;
     margin-top: auto;
     padding-top: 12px;
-    padding-bottom: 12px;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--deep);
+  }
+
+  .manual-actions [data-slot="base"][type="submit"] {
+    flex: 1;
+    justify-content: center;
   }
 }
 </style>

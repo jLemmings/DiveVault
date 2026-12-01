@@ -11,6 +11,7 @@ import AccountNav from "./components/AccountNav.vue";
 import NameList from "./components/NameList.vue";
 import CardDialog from "./components/CardDialog.vue";
 import DetailsDialog from "./components/DetailsDialog.vue";
+import { askToConfirm } from "~/shared/composables/confirm.js";
 
 const LicensePdfPreview = defineAsyncComponent(() => import("~/shared/components/LicensePdfPreview.vue"));
 const CARD_FIELDS = ["id", "company", "certification_name", "student_number", "certification_date", "instructor_number"];
@@ -67,6 +68,13 @@ export default {
     publicUrl() {
       const slug = this.profile.public_slug;
       return this.profile.public_dives_enabled && slug ? `${window.location.origin}/public/${slug}` : "";
+    },
+    // The address as it will read once saved, shown while the name is typed.
+    linkPreview() {
+      return `${window.location.origin}/public/${slugFromName(this.sharing.slug) || "…"}`;
+    },
+    slugChanged() {
+      return slugFromName(this.sharing.slug) !== (this.profile.public_slug || "");
     }
   },
   watch: {
@@ -136,9 +144,14 @@ export default {
       const exists = this.cards.some((card) => card.id === next.id);
       this.writeCards(exists ? this.cards.map((card) => (card.id === next.id ? next : card)) : [...this.cards, next], "Card saved.");
     },
-    removeCard(card) {
+    async removeCard(card) {
       const title = card.certification_name || card.company;
-      if (!window.confirm(this.$tx("Remove {card}? This cannot be undone.", { card: title }))) return;
+      const confirmed = await askToConfirm({
+        title: this.$tx("Remove this card?"),
+        body: this.$tx("Remove {card}? This cannot be undone.", { card: title }),
+        action: this.$tx("Remove")
+      });
+      if (!confirmed) return;
       const rest = this.cards.filter((entry) => entry.id !== card.id);
       this.writeCards(rest, "Card removed.");
     },
@@ -177,14 +190,19 @@ export default {
     openPdf(card) {
       this.pdf = { title: card.certification_name || card.company, file: { preview_url: card.pdf?.preview_url || licensePdfUrl(card.id) } };
     },
-    async saveSharing() {
+    // The switch saves at once; a new link name is saved with its own button.
+    async saveSharing(enabled = this.sharing.enabled) {
+      const before = this.sharing.enabled;
+      this.sharing.enabled = enabled;
       this.sharingSaving = true;
       await this.run(async () => {
         const slug = slugFromName(this.sharing.slug);
-        if (this.sharing.enabled && !slug) throw new Error("Enter a link name.");
-        await this.saveProfile({ public_dives_enabled: this.sharing.enabled, public_slug: slug });
-        return this.sharing.enabled ? "Your logbook is public." : "Your logbook is private.";
+        if (enabled && !slug) throw new Error("Enter a link name.");
+        await this.saveProfile({ public_dives_enabled: enabled, public_slug: slug });
+        if (enabled === before) return "Link name saved.";
+        return enabled ? "Your logbook is public." : "Your logbook is private.";
       }, "Could not save sharing.");
+      if (this.error) this.sharing.enabled = Boolean(this.profile.public_dives_enabled);
       this.sharingSaving = false;
     },
     async copyLink() {
@@ -233,14 +251,24 @@ export default {
     <section class="mid pad stack">
       <div class="row between">
         <h2 class="h2">{{ $tx("Certification cards") }}</h2>
-        <UButton color="neutral" variant="outline" icon="i-lucide-plus" :disabled="!loaded" @click="editingCard = { card: null }">{{
-          $tx("Add a card")
-        }}</UButton>
+        <UButton
+          v-if="!loaded || cards.length"
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-plus"
+          :disabled="!loaded"
+          @click="editingCard = { card: null }"
+          >{{ $tx("Add a card") }}</UButton
+        >
       </div>
       <UFormField v-if="cardFinder" class="card-find" :label="$tx('Find a card')"
         ><UInput v-model="cardQuery" type="search" icon="i-lucide-search"
       /></UFormField>
-      <p v-if="loaded && !cards.length" class="big">{{ $tx("Keep your cards here, with the PDF, for the next dive centre that asks.") }}</p>
+      <div v-if="loaded && !cards.length" class="card stack cert-empty">
+        <UIcon name="i-lucide-id-card" class="cert-empty-icon" aria-hidden="true" />
+        <p class="big">{{ $tx("Keep your cards here, with the PDF, for the next dive centre that asks.") }}</p>
+        <UButton class="self-start" icon="i-lucide-plus" @click="editingCard = { card: null }">{{ $tx("Add your first card") }}</UButton>
+      </div>
       <ul v-else class="row cert-cards">
         <UCard v-for="card in shownCards" :key="card.id" as="li" class="cert-card" :ui="{ body: 'stack' }">
           <p class="h2 wrap-anywhere-text">{{ card.certification_name || card.company }}</p>
@@ -302,16 +330,30 @@ export default {
         :disabled="!loaded"
         :save="(list) => saveList('guides', list)"
       />
-      <form class="stack card diver-sharing" @submit.prevent="saveSharing">
+      <form class="stack card diver-sharing" @submit.prevent="saveSharing()">
         <h2 class="h2">{{ $tx("Public logbook") }}</h2>
-        <UCheckbox v-model="sharing.enabled" :disabled="!loaded" :label="$tx('Anyone with the link can see my dives')" />
-        <UFormField :label="$tx('Link name')"><UInput v-model="sharing.slug" autocapitalize="none" :disabled="!loaded" /></UFormField>
+        <USwitch
+          :model-value="sharing.enabled"
+          :loading="sharingSaving"
+          :disabled="!loaded || sharingSaving"
+          :label="$tx('Anyone with the link can see my dives')"
+          @update:model-value="saveSharing"
+        />
         <p v-if="sharing.enabled" class="soft small">{{ $tx("Dive notes, buddy and guide names can be seen too.") }}</p>
+        <UFormField :label="$tx('Link name')"><UInput v-model="sharing.slug" autocapitalize="none" :disabled="!loaded" /></UFormField>
+        <p class="share-link wrap-anywhere-text" :class="{ soft: !publicUrl || slugChanged }">
+          {{ publicUrl && !slugChanged ? publicUrl : linkPreview }}
+        </p>
         <div class="row">
-          <UButton type="submit" :loading="sharingSaving" :disabled="!loaded">
-            {{ sharingSaving ? $tx("Saving…") : $tx("Save sharing") }}
+          <UButton
+            v-if="slugChanged && (sharing.enabled || profile.public_slug)"
+            type="submit"
+            :loading="sharingSaving"
+            :disabled="!loaded"
+          >
+            {{ sharingSaving ? $tx("Saving…") : $tx("Save link name") }}
           </UButton>
-          <template v-if="publicUrl">
+          <template v-if="publicUrl && !slugChanged">
             <UButton color="neutral" variant="outline" icon="i-lucide-copy" @click="copyLink">{{ $tx("Copy link") }}</UButton>
             <UButton
               color="neutral"
@@ -376,6 +418,23 @@ export default {
 
 .card-find {
   max-width: 280px;
+}
+
+.cert-empty {
+  max-width: 560px;
+  gap: 12px;
+  border-style: dashed;
+}
+
+.app .cert-empty-icon {
+  width: 32px;
+  height: 32px;
+  color: var(--act);
+}
+
+.share-link {
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .diver-people {

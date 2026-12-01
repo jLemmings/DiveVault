@@ -56,7 +56,8 @@ export default {
       page: 0,
       pageSize: 10,
       pageSizes: [5, 10, 20, 50],
-      hiddenColumns: storedHiddenColumns()
+      hiddenColumns: storedHiddenColumns(),
+      filtersOpen: false
     };
   },
   computed: {
@@ -217,6 +218,27 @@ export default {
       if (this.totals.bar) tiles.push({ key: "breathed", icon: "i-lucide-wind", label: "breathed", value: bar(this.totals.bar) });
       return tiles;
     },
+    activeFilterCount() {
+      return this.siteFilters.length + this.buddyFilters.length + this.guideFilters.length;
+    },
+    narrowed() {
+      return Boolean(this.activeFilterCount || this.search.trim());
+    },
+    // Every name picked in a filter, so each can be taken off on its own.
+    filterChips() {
+      const chips = [];
+      for (const [key, label] of [
+        ["siteFilters", "Site"],
+        ["buddyFilters", "Buddy"],
+        ["guideFilters", "Guide"]
+      ]) {
+        for (const name of this[key]) chips.push({ id: `${key}-${name}`, key, name, label: `${this.$tx(label)}: ${name}` });
+      }
+      return chips;
+    },
+    sortItems() {
+      return this.columns.map((column) => ({ value: column.key, label: this.$tx(column.label) }));
+    },
     optionalColumns() {
       return OPTIONAL_COLUMNS.filter((column) => this.displayFields.includes(column.key));
     },
@@ -312,6 +334,15 @@ export default {
     open(id) {
       this.$router.push(divePath(id));
     },
+    dropFilter(chip) {
+      this[chip.key] = this[chip.key].filter((name) => name !== chip.name);
+    },
+    clearFilters() {
+      this.siteFilters = [];
+      this.buddyFilters = [];
+      this.guideFilters = [];
+      this.$emit("update:search", "");
+    },
     openRow(event, id) {
       if (event.target.closest?.("a") || window.getSelection()?.toString()) return;
       this.open(id);
@@ -339,15 +370,12 @@ export default {
       </div>
       <div class="tiles logbook-tiles">
         <div v-for="tile in tiles" :key="tile.key" class="tile">
-          <span class="tile-label"><UIcon :name="tile.icon" class="nav-icon" aria-hidden="true" />{{ $tx(tile.label) }}</span>
+          <span class="tile-label"
+            ><UIcon :name="tile.icon" class="nav-icon" aria-hidden="true" /><span class="tile-name">{{ $tx(tile.label) }}</span></span
+          >
           <strong class="tile-value">{{ tile.value }}</strong>
           <span v-if="tile.site" class="tile-sub site">{{ tile.site }}</span>
         </div>
-        <ULink raw v-if="waitingCount" class="tile tile-waiting" :to="paths.imports">
-          <span class="tile-label"><UIcon name="i-lucide-inbox" class="nav-icon" aria-hidden="true" />{{ $tx("Imports") }}</span>
-          <strong class="tile-value">{{ waitingCount }}</strong>
-          <span class="tile-sub act">{{ $tn(waitingCount, "Finish {count} imported dive", "Finish {count} imported dives") }}</span>
-        </ULink>
       </div>
     </div>
     <tide-line />
@@ -364,7 +392,7 @@ export default {
       </depth-water>
     </template>
     <template v-else>
-      <hanging-dives :dives="dives" @open="open" />
+      <hanging-dives :dives="dives" strip @open="open" />
 
       <div class="pad stack every-dive">
         <div class="row end logbook-tools">
@@ -376,9 +404,9 @@ export default {
               :placeholder="$tx('Site, buddy or guide')"
               @update:model-value="$emit('update:search', $event)"
           /></UFormField>
-          <filter-menu v-model="siteFilters" :label="$tx('Site')" :all="$tx('All sites')" :options="siteOptions" />
-          <filter-menu v-model="buddyFilters" :label="$tx('Buddy')" :all="$tx('All buddies')" :options="buddyOptions" />
-          <filter-menu v-model="guideFilters" :label="$tx('Guide')" :all="$tx('All guides')" :options="guideOptions" />
+          <filter-menu v-model="siteFilters" class="desk-only" :label="$tx('Site')" :all="$tx('All sites')" :options="siteOptions" />
+          <filter-menu v-model="buddyFilters" class="desk-only" :label="$tx('Buddy')" :all="$tx('All buddies')" :options="buddyOptions" />
+          <filter-menu v-model="guideFilters" class="desk-only" :label="$tx('Guide')" :all="$tx('All guides')" :options="guideOptions" />
           <UDropdownMenu :items="columnItems" :content="{ align: 'end' }">
             <UButton
               color="neutral"
@@ -391,25 +419,44 @@ export default {
               {{ $tx("Columns") }}
             </UButton>
           </UDropdownMenu>
-          <UFormField :label="$tx('Sort by')" class="phone-only">
-            <USelect
-              :model-value="sortKey"
-              :items="columns.map((column) => ({ value: column.key, label: $tx(column.label) }))"
-              @update:model-value="sortBy"
-            />
-          </UFormField>
           <UButton
-            class="phone-only"
+            class="phone-only filters-button"
             color="neutral"
-            variant="ghost"
-            :icon="descending ? 'i-lucide-arrow-down-wide-narrow' : 'i-lucide-arrow-up-narrow-wide'"
-            @click="sortBy(sortKey)"
+            variant="outline"
+            size="lg"
+            icon="i-lucide-sliders-horizontal"
+            :aria-haspopup="'dialog'"
+            @click="filtersOpen = true"
           >
-            {{ descending ? $tx("Highest or newest first") : $tx("Lowest or oldest first") }}
+            {{ $tx("Filters") }}
+            <UBadge v-if="activeFilterCount" color="primary" variant="solid" size="sm">{{ activeFilterCount }}</UBadge>
           </UButton>
         </div>
 
-        <p v-if="!filtered.length" class="big">{{ $tx("No dives match. Clear the search or a filter to see more.") }}</p>
+        <div v-if="filterChips.length || narrowed" class="row filter-chips" role="group" :aria-label="$tx('Active filters')">
+          <UButton
+            v-for="chip in filterChips"
+            :key="chip.id"
+            size="sm"
+            color="neutral"
+            variant="soft"
+            trailing-icon="i-lucide-x"
+            :aria-label="$tx('Remove filter {name}', { name: chip.label })"
+            @click="dropFilter(chip)"
+          >
+            {{ chip.label }}
+          </UButton>
+          <UButton size="sm" color="neutral" variant="link" icon="i-lucide-filter-x" @click="clearFilters">{{
+            $tx("Clear filters")
+          }}</UButton>
+        </div>
+
+        <div v-if="!filtered.length" class="stack no-match">
+          <p class="big">{{ $tx("No dives match. Clear the search or a filter to see more.") }}</p>
+          <UButton class="self-start" color="neutral" variant="outline" icon="i-lucide-filter-x" @click="clearFilters">{{
+            $tx("Clear filters")
+          }}</UButton>
+        </div>
         <template v-else>
           <UTable
             class="log-table card flush desk-only"
@@ -460,13 +507,12 @@ export default {
             <span class="soft">{{ range }}</span>
             <div class="row pager-controls">
               <UFormField :label="$tx('Dives per page')" orientation="horizontal" class="rows-per-page">
-                <USelect v-model="pageSize" size="sm" :items="pageSizes" class="w-20" />
+                <USelect v-model="pageSize" :items="pageSizes" class="w-20" />
               </UFormField>
               <UButton
                 v-if="currentPage > 0"
                 color="neutral"
                 variant="outline"
-                size="sm"
                 icon="i-lucide-chevron-left"
                 @click="page = currentPage - 1"
               >
@@ -476,7 +522,6 @@ export default {
                 v-if="currentPage < pageCount - 1"
                 color="neutral"
                 variant="outline"
-                size="sm"
                 trailing-icon="i-lucide-chevron-right"
                 @click="page = currentPage + 1"
               >
@@ -487,6 +532,38 @@ export default {
         </template>
       </div>
     </template>
+
+    <USlideover
+      v-model:open="filtersOpen"
+      side="bottom"
+      :title="$tx('Filter and sort')"
+      :close="{ color: 'neutral', variant: 'ghost', 'aria-label': $tx('Close') }"
+      :ui="{ content: 'sheet filter-sheet', header: 'sheet-head', title: 'h2', body: 'stack', footer: 'filter-foot' }"
+    >
+      <template #body>
+        <filter-menu v-model="siteFilters" :label="$tx('Site')" :all="$tx('All sites')" :options="siteOptions" />
+        <filter-menu v-model="buddyFilters" :label="$tx('Buddy')" :all="$tx('All buddies')" :options="buddyOptions" />
+        <filter-menu v-model="guideFilters" :label="$tx('Guide')" :all="$tx('All guides')" :options="guideOptions" />
+        <UFormField :label="$tx('Sort by')">
+          <USelect class="w-full" :model-value="sortKey" :items="sortItems" @update:model-value="sortBy" />
+        </UFormField>
+        <UButton
+          class="self-start"
+          color="neutral"
+          variant="outline"
+          :icon="descending ? 'i-lucide-arrow-down-wide-narrow' : 'i-lucide-arrow-up-narrow-wide'"
+          @click="sortBy(sortKey)"
+        >
+          {{ descending ? $tx("Highest or newest first") : $tx("Lowest or oldest first") }}
+        </UButton>
+      </template>
+      <template #footer>
+        <UButton color="neutral" variant="ghost" :disabled="!activeFilterCount" @click="clearFilters">{{ $tx("Clear filters") }}</UButton>
+        <UButton class="grow justify-center" @click="filtersOpen = false">
+          {{ $tn(filtered.length, "Show {count} dive", "Show {count} dives") }}
+        </UButton>
+      </template>
+    </USlideover>
   </section>
 </template>
 
@@ -503,8 +580,24 @@ export default {
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 }
 
-.tile-waiting .tile-value {
-  color: var(--top-warn);
+.filter-chips {
+  gap: 6px 8px;
+  margin-top: -4px;
+}
+
+.no-match {
+  gap: 12px;
+}
+
+.filter-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+.filter-sheet {
+  max-height: 88dvh;
 }
 
 .pager-controls {
@@ -545,8 +638,9 @@ export default {
 }
 
 .table-site {
-  font-size: 18px;
-  font-weight: 700;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
 }
 
 .sort-button.sorted {
@@ -607,9 +701,25 @@ export default {
     min-width: 0;
   }
 
-  .logbook-tools > .h2,
-  .logbook-tools > .logbook-search {
+  .logbook-tools > .h2 {
     flex-basis: 100%;
+  }
+
+  .logbook-tools > .logbook-search {
+    flex: 1 1 0;
+  }
+
+  .logbook-tools > .filters-button {
+    flex: none;
+    align-self: flex-end;
+  }
+
+  .pager {
+    gap: 12px;
+  }
+
+  .pager :is(button, [role="combobox"]) {
+    min-height: 44px;
   }
 }
 </style>

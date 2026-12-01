@@ -1,4 +1,5 @@
 <script>
+import { askToConfirm } from "~/shared/composables/confirm.js";
 import { sortNamedCollection } from "~/shared/utils/equipment-dive.js";
 import { newEntryId } from "~/shared/utils/settings-profile.js";
 
@@ -60,8 +61,13 @@ export default {
       if (this.editingId === "new") this.write([...this.entries, { id: newEntryId(this.kind), name }]);
       else this.write(this.entries.map((entry) => (entry.id === this.editingId ? { ...entry, name } : entry)));
     },
-    remove(entry) {
-      if (!window.confirm(this.$tx("Remove {name}? Dives already logged keep the name.", { name: entry.name }))) return;
+    async remove(entry) {
+      const confirmed = await askToConfirm({
+        title: this.$tx("Remove this name?"),
+        body: this.$tx("Remove {name}? Dives already logged keep the name.", { name: entry.name }),
+        action: this.$tx("Remove")
+      });
+      if (!confirmed) return;
       this.write(this.entries.filter((item) => item.id !== entry.id));
     }
   }

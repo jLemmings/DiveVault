@@ -11,6 +11,7 @@ import { createManualDiveDraft } from "~/shared/utils/dive-drafts.js";
 import { PATHS, divePath } from "~/routing/routes.js";
 import { siteOf } from "~/shared/utils/logbook.js";
 import { dayMonth } from "~/shared/utils/format.js";
+import { askToConfirm } from "~/shared/composables/confirm.js";
 
 // Loading and mutating dives, dive sites, profile and equipment data.
 export function createDiveDataMethods() {
@@ -241,11 +242,13 @@ export function createDiveDataMethods() {
 
       const importedRecord = !isCommittedDive(dive);
       const subject = { site: siteOf(dive) || this.$tx("this dive"), date: dayMonth(dive.started_at) };
-      const confirmed = window.confirm(
-        importedRecord
+      const confirmed = await askToConfirm({
+        title: importedRecord ? this.$tx("Delete this import?") : this.$tx("Delete this dive?"),
+        body: importedRecord
           ? this.$tx("Delete the import from {date}? This cannot be undone.", subject)
-          : this.$tx("Delete {site} on {date} from your logbook? This cannot be undone.", subject)
-      );
+          : this.$tx("Delete {site} on {date} from your logbook? This cannot be undone.", subject),
+        action: importedRecord ? this.$tx("Delete this import") : this.$tx("Delete dive")
+      });
       if (!confirmed) return false;
 
       this.deletingDiveId = id;

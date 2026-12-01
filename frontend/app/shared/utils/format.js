@@ -84,3 +84,16 @@ export function clockTime(value) {
 export function dayMonthTime(value) {
   return parseDate(value) ? `${dayMonth(value)}, ${clockTime(value)}` : EMPTY;
 }
+
+// A position as divers read it off a chart: 26.51 N, 77.09 W.
+export function position(coordinates) {
+  if (!coordinates || !isNumber(coordinates.lat) || !isNumber(coordinates.lon)) return "";
+  const { lat, lon } = coordinates;
+  return `${formatNumber(Math.abs(lat), 2)} ${lat >= 0 ? "N" : "S"}, ${formatNumber(Math.abs(lon), 2)} ${lon >= 0 ? "E" : "W"}`;
+}
+
+// The keys that send a form from anywhere inside it, as this computer names them.
+export function sendKeys() {
+  const apple = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
+  return apple ? "⌘ Enter" : "Ctrl+Enter";
+}

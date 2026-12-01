@@ -10,6 +10,12 @@ const DIAMOND = 9;
 const PHONE_ROW = 100;
 const PHONE_DEPTH_WIDTH = 140;
 const PHONE_TEXT_X = 150;
+const STRIP_HEIGHT = 150;
+
+// The deepest the drawing will go: the recorded samples can run deeper than the logged maximum.
+function deepestOf(dive, series) {
+  return Math.max(maxDepthOf(dive) || 0, ...series.map((point) => point.value || 0));
+}
 
 // The signature drawing: recent dives hang from the waterline as their recorded profiles.
 // A dive without samples gets a plumb line to its greatest depth, never an invented curve.
@@ -20,26 +26,40 @@ export default {
   props: {
     dives: { type: Array, required: true },
     // The public endpoint carries no samples, so every dive there is a plumb line.
-    plumb: Boolean
+    plumb: Boolean,
+    // On a phone, draw only the shapes in a short strip, for pages that list the same dives in words below.
+    strip: Boolean
   },
   emits: ["open"],
   computed: {
+    // A phone lays the dives out downwards with their words beside them, unless it only draws the strip.
     isPhone() {
-      return this.width <= 700;
+      return this.width <= 700 && !this.strip;
+    },
+    stripOnly() {
+      return this.width <= 700 && this.strip;
     },
     capacity() {
+      if (this.stripOnly) return 5;
       return this.isPhone ? 5 : Math.min(8, Math.max(3, Math.floor(this.width / 152)));
     },
     shown() {
       const latest = newestFirst(this.dives).slice(0, this.capacity);
       return this.isPhone ? latest : latest.reverse();
     },
+    series() {
+      return new Map(this.shown.map((dive) => [dive.id, this.plumb ? [] : depthSeries(dive)]));
+    },
     height() {
+      if (this.stripOnly) return STRIP_HEIGHT;
       if (this.isPhone) return Math.max(220, 20 + this.shown.length * PHONE_ROW);
       return 300;
     },
     floor() {
-      return chartFloor(this.shown.map(maxDepthOf), this.isPhone ? 35 : 39);
+      return chartFloor(
+        this.shown.map((dive) => deepestOf(dive, this.series.get(dive.id))),
+        this.isPhone ? 35 : 39
+      );
     },
     // On a phone the deep band carries on under the words, so the bands only span the profiles.
     bandWidth() {
@@ -52,16 +72,17 @@ export default {
       const count = this.shown.length;
       // A short logbook keeps its dives a full slot apart rather than stretching them across the sea.
       const slot = (this.width - 70) / this.capacity;
-      const first = count < this.capacity ? 60 : 54;
+      const first = this.stripOnly ? 44 : count < this.capacity ? 60 : 54;
       const longest = Math.max(...this.shown.map((dive) => dive.duration_seconds || 0), 1);
       return this.shown.map((dive, index) => {
         const along = this.isPhone ? 22 + index * PHONE_ROW : first + index * slot;
         const span = this.isPhone ? 86 : slot * (0.72 + 0.14 * Math.min(1, (dive.duration_seconds || 0) / longest));
-        const depth = maxDepthOf(dive) || 0;
-        const reach = depth * this.depthScale;
+        const series = this.series.get(dive.id);
+        // Labels hang below the deepest point actually drawn, so they never sit on the profile.
+        const reach = deepestOf(dive, series) * this.depthScale;
         const path = this.plumb
           ? ""
-          : profilePath(depthSeries(dive), {
+          : profilePath(series, {
               start: along,
               length: span,
               depthScale: this.depthScale,
@@ -72,7 +93,7 @@ export default {
         const buddy = importDraftSeed(dive).buddy.trim();
         const manual = isManualDive(dive);
         const isLatest = this.isPhone ? index === 0 : index === count - 1;
-        const big = !this.plumb && isLatest && !this.isPhone;
+        const big = !this.plumb && isLatest && !this.isPhone && !this.stripOnly;
         const room = this.isPhone ? this.width - PHONE_TEXT_X - 14 : slot - 10;
         const characters = Math.max(6, Math.floor(room / ((this.isPhone ? 21 : big ? 22 : 18) * 0.46)));
         const when = dayMonth(dive.started_at);
@@ -140,7 +161,7 @@ export default {
         :height="height"
         :floor="floor"
         :sideways="isPhone"
-        :labelled="!plumb"
+        :labelled="!plumb && !stripOnly"
         :font-size="isPhone ? 13 : 15"
       />
       <g
@@ -160,28 +181,32 @@ export default {
         <template v-else>
           <path class="trace" :class="{ now: mark.latest, dash: !plumb }" :d="mark.plumb.line" />
           <path :class="mark.latest ? 'f-act' : 'f-ink'" :d="mark.plumb.weight" />
-          <text v-if="mark.byHand && !isPhone" class="t-soft" :x="mark.handX" :y="mark.handY" font-size="15">{{ $tx("by hand") }}</text>
+          <text v-if="mark.byHand && !isPhone && !stripOnly" class="t-soft" :x="mark.handX" :y="mark.handY" font-size="15">
+            {{ $tx("by hand") }}
+          </text>
         </template>
-        <text
-          class="t-site"
-          :class="{ 't-act': mark.latest }"
-          :x="mark.x"
-          :y="mark.y"
-          :text-anchor="mark.anchor"
-          :font-size="isPhone ? 21 : mark.big ? 22 : 18"
-        >
-          {{ mark.site }}
-        </text>
-        <text
-          :class="isPhone || plumb ? '' : mark.latest ? 't-act' : 't-soft'"
-          :x="mark.x"
-          :y="mark.y + (isPhone ? 22 : 18)"
-          :text-anchor="mark.anchor"
-          :font-size="isPhone ? 16 : 15"
-        >
-          {{ mark.figures }}
-        </text>
-        <text v-if="isPhone" class="t-soft" :x="mark.x" :y="mark.y + 42" font-size="16">{{ mark.context }}</text>
+        <template v-if="!stripOnly">
+          <text
+            class="t-site"
+            :class="{ 't-act': mark.latest }"
+            :x="mark.x"
+            :y="mark.y"
+            :text-anchor="mark.anchor"
+            :font-size="isPhone ? 21 : mark.big ? 22 : 18"
+          >
+            {{ mark.site }}
+          </text>
+          <text
+            :class="isPhone || plumb ? '' : mark.latest ? 't-act' : 't-soft'"
+            :x="mark.x"
+            :y="mark.y + (isPhone ? 22 : 18)"
+            :text-anchor="mark.anchor"
+            :font-size="isPhone ? 16 : 15"
+          >
+            {{ mark.figures }}
+          </text>
+          <text v-if="isPhone" class="t-soft" :x="mark.x" :y="mark.y + 42" font-size="16">{{ mark.context }}</text>
+        </template>
         <path v-if="mark.rule" class="contour" :d="`M${mark.x} ${mark.rule}H${width - 16}`" />
       </g>
     </svg>

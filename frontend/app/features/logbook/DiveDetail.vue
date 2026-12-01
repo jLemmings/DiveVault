@@ -2,9 +2,9 @@
 import { averageDepthValue, diveSequenceNumber, importDraftSeed, isManualDive, pressureRange, primaryTank } from "~/shared/utils/core.js";
 import { diveCoordinates, normalizeSiteName, savedSiteCoordinates } from "~/shared/utils/dive-map.js";
 import { equipmentTitle, serviceWarning } from "~/shared/utils/equipment-dive.js";
-import { bar, clockTime, dayMonthLong, degrees, formatNumber, metres, minutes, weekdayDate } from "~/shared/utils/format.js";
-import { airUseOf, barUsed, gasOf, maxDepthOf, recorderOf, siteOf, waterTemperature } from "~/shared/utils/logbook.js";
-import { PATHS, diveEditPath } from "~/routing/routes.js";
+import { bar, clockTime, dayMonthLong, degrees, formatNumber, metres, minutes, position, weekdayDate } from "~/shared/utils/format.js";
+import { airUseOf, barUsed, gasOf, maxDepthOf, newestFirst, recorderOf, siteOf, waterTemperature } from "~/shared/utils/logbook.js";
+import { PATHS, diveEditPath, divePath } from "~/routing/routes.js";
 import TideLine from "~/shared/components/chart/TideLine.vue";
 import ChartNote from "~/shared/components/chart/ChartNote.vue";
 import DepthProfile from "~/shared/components/chart/DepthProfile.vue";
@@ -35,7 +35,7 @@ export default {
     status: { type: String, default: "" },
     error: { type: String, default: "" }
   },
-  emits: ["delete", "close"],
+  emits: ["delete", "close", "open"],
   data() {
     return { paths: PATHS };
   },
@@ -74,12 +74,42 @@ export default {
       if (water !== null) readings.push({ value: degrees(water), label: "water" });
       return readings;
     },
+    // Three on a phone: the depth always, then time, then water or, without a reading, what the tank gave.
     phoneReadings() {
-      const readings = this.readings.filter((reading) => ["underwater", "water"].includes(reading.label));
+      const readings = this.readings.filter((reading) => ["deepest", "underwater", "water"].includes(reading.label));
       const used = barUsed(this.dive);
-      if (used !== null) readings.push({ value: bar(used), label: "used" });
-      else readings.unshift(this.readings[0]);
+      if (readings.length < 3 && used !== null) readings.push({ value: bar(used), label: "used" });
       return readings;
+    },
+    // Oldest first, so the left arrow goes back in time and the right one forward, as on the logbook chart.
+    timeline() {
+      return newestFirst(this.allDives).reverse();
+    },
+    place() {
+      return this.timeline.findIndex((entry) => String(entry.id) === String(this.dive.id));
+    },
+    older() {
+      return this.place > 0 ? this.timeline[this.place - 1] : null;
+    },
+    newer() {
+      return this.place >= 0 && this.place < this.timeline.length - 1 ? this.timeline[this.place + 1] : null;
+    },
+    moreActions() {
+      return [
+        [
+          {
+            label: this.$tx("Delete dive"),
+            icon: "i-lucide-trash-2",
+            color: "error",
+            disabled: this.deleting,
+            onSelect: () => this.$emit("delete")
+          }
+        ]
+      ];
+    },
+    sitePath() {
+      const name = siteOf(this.dive);
+      return name ? { path: PATHS.sites, query: { site: name } } : PATHS.sites;
     },
     weather() {
       const value = this.draft.weather_description.trim();
@@ -92,9 +122,7 @@ export default {
       return savedSiteCoordinates(saved) || diveCoordinates(this.dive);
     },
     locationLabel() {
-      if (!this.coordinates) return "";
-      const { lat, lon } = this.coordinates;
-      return `${formatNumber(Math.abs(lat), 2)} ${lat >= 0 ? "N" : "S"}, ${formatNumber(Math.abs(lon), 2)} ${lon >= 0 ? "E" : "W"}`;
+      return position(this.coordinates);
     },
     logbookLines() {
       const { buddy, guide, visibility, wetsuit_description: suit, weight_description: weights } = this.draft;
@@ -142,9 +170,36 @@ export default {
       }));
     }
   },
+  mounted() {
+    window.addEventListener("keydown", this.stepByKey);
+  },
+  beforeUnmount() {
+    window.removeEventListener("keydown", this.stepByKey);
+  },
   methods: {
     editPath() {
       return diveEditPath(this.dive.id);
+    },
+    stepPath(dive) {
+      return this.publicView ? undefined : divePath(dive.id);
+    },
+    step(dive) {
+      if (!dive) return;
+      if (this.publicView) this.$emit("open", dive.id);
+      else this.$router.push(divePath(dive.id));
+    },
+    // The arrow keys page through the logbook, unless they're busy in a field, the profile or a dialog.
+    stepByKey(event) {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+      const target = event.target;
+      if (target?.closest?.("input, textarea, select, [contenteditable], [role=slider], [role=dialog], [role=alertdialog], [role=menu]"))
+        return;
+      if (document.querySelector("[role=dialog], [role=alertdialog]")) return;
+      const dive = event.key === "ArrowLeft" ? this.older : this.newer;
+      if (!dive) return;
+      event.preventDefault();
+      this.step(dive);
     }
   }
 };
@@ -154,16 +209,58 @@ export default {
   <article class="page dive">
     <header v-if="!publicView" class="land spread phone-only">
       <UButton color="neutral" variant="ghost" icon="i-lucide-chevron-left" :to="paths.logbook">{{ $tx("Logbook") }}</UButton>
-      <UButton color="neutral" variant="ghost" icon="i-lucide-pencil" :to="editPath()">{{ $tx("Edit") }}</UButton>
+      <span class="row dive-phone-tools">
+        <UButton color="neutral" variant="ghost" icon="i-lucide-pencil" :to="editPath()">{{ $tx("Edit") }}</UButton>
+        <UDropdownMenu :items="moreActions" :content="{ align: 'end' }">
+          <UButton color="neutral" variant="ghost" icon="i-lucide-ellipsis" :aria-label="$tx('More actions')" />
+        </UDropdownMenu>
+      </span>
     </header>
     <header class="topside dive-head">
       <div>
-        <UButton v-if="publicView" color="neutral" variant="ghost" icon="i-lucide-chevron-left" class="-ml-2.5" @click="$emit('close')">
-          {{ $tx("All dives") }}
-        </UButton>
+        <nav v-if="publicView || older || newer" class="row dive-steps" :aria-label="$tx('Other dives')">
+          <UButton v-if="publicView" color="neutral" variant="ghost" icon="i-lucide-chevron-left" class="-ml-2.5" @click="$emit('close')">
+            {{ $tx("All dives") }}
+          </UButton>
+          <template v-if="older || newer">
+            <UButton
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              icon="i-lucide-arrow-left"
+              class="desk-only"
+              :class="{ '-ml-2.5': !publicView }"
+              :disabled="!older"
+              :to="older ? stepPath(older) : undefined"
+              :aria-keyshortcuts="'ArrowLeft'"
+              @click="publicView && step(older)"
+            >
+              {{ $tx("Older dive") }}
+            </UButton>
+            <UButton
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              trailing-icon="i-lucide-arrow-right"
+              class="desk-only"
+              :disabled="!newer"
+              :to="newer ? stepPath(newer) : undefined"
+              :aria-keyshortcuts="'ArrowRight'"
+              @click="publicView && step(newer)"
+            >
+              {{ $tx("Newer dive") }}
+            </UButton>
+          </template>
+        </nav>
         <h1 class="h1 site display">{{ title }}</h1>
         <p class="soft big desk-only">{{ subtitle }}</p>
         <p class="soft phone-only">{{ shortSubtitle }}</p>
+        <div v-if="!publicView" class="row dive-actions desk-only">
+          <UButton :to="editPath()" icon="i-lucide-pencil">{{ $tx("Edit logbook") }}</UButton>
+          <UDropdownMenu :items="moreActions" :content="{ align: 'start' }">
+            <UButton color="neutral" variant="outline" icon="i-lucide-ellipsis" :loading="deleting" :aria-label="$tx('More actions')" />
+          </UDropdownMenu>
+        </div>
       </div>
       <div class="readings desk-only">
         <p v-for="reading in readings" :key="reading.label">
@@ -186,12 +283,6 @@ export default {
         <h2 class="h2 desk-only">{{ $tx("Notes") }}</h2>
         <p v-if="draft.notes.trim()" class="dive-note">{{ draft.notes }}</p>
         <p v-else class="soft dive-note">{{ $tx("Nothing written for this dive.") }}</p>
-        <div v-if="!publicView" class="row desk-only">
-          <UButton :to="editPath()" icon="i-lucide-pencil">{{ $tx("Edit logbook") }}</UButton>
-          <UButton color="error" variant="outline" icon="i-lucide-trash-2" :loading="deleting" @click="$emit('delete')">
-            {{ $tx("Delete dive") }}
-          </UButton>
-        </div>
       </section>
       <section v-if="logbookLines.length || coordinates" class="stack card dive-facts">
         <h2 class="h2 desk-only">{{ $tx("Logbook") }}</h2>
@@ -204,7 +295,7 @@ export default {
             <dt>{{ $tx("Location") }}</dt>
             <dd>
               <template v-if="publicView">{{ locationLabel }}</template>
-              <ULink raw v-else class="text-primary" :to="paths.sites">{{ locationLabel }}</ULink>
+              <ULink raw v-else class="text-primary" :to="sitePath">{{ locationLabel }}</ULink>
             </dd>
           </template>
         </dl>
@@ -227,17 +318,28 @@ export default {
           </template>
         </dl>
       </section>
-      <UButton
-        v-if="!publicView"
-        class="phone-only"
-        color="error"
-        variant="outline"
-        icon="i-lucide-trash-2"
-        :loading="deleting"
-        @click="$emit('delete')"
-      >
-        {{ $tx("Delete dive") }}
-      </UButton>
+      <nav v-if="older || newer" class="row phone-only dive-steps-phone" :aria-label="$tx('Other dives')">
+        <UButton
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-arrow-left"
+          :disabled="!older"
+          :to="older ? stepPath(older) : undefined"
+          @click="publicView && step(older)"
+        >
+          {{ $tx("Older dive") }}
+        </UButton>
+        <UButton
+          color="neutral"
+          variant="outline"
+          trailing-icon="i-lucide-arrow-right"
+          :disabled="!newer"
+          :to="newer ? stepPath(newer) : undefined"
+          @click="publicView && step(newer)"
+        >
+          {{ $tx("Newer dive") }}
+        </UButton>
+      </nav>
     </div>
   </article>
 </template>
@@ -280,7 +382,38 @@ export default {
   min-width: 104px;
 }
 
+.dive-steps {
+  gap: 4px;
+  min-height: 32px;
+  margin-bottom: 4px;
+}
+
+.dive-actions {
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.dive-phone-tools {
+  gap: 0;
+}
+
+.dive-steps-phone {
+  flex-basis: 100%;
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+
+.dive-steps-phone > * {
+  flex: 1 1 0;
+  justify-content: center;
+}
+
 @media (max-width: 700px) {
+  .dive-steps {
+    min-height: 0;
+    margin-bottom: 0;
+  }
+
   .dive-head {
     padding-top: 0;
     padding-bottom: 4px;

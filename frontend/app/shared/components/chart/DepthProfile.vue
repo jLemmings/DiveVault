@@ -165,7 +165,7 @@ export default {
       const last = values[values.length - 1];
       return {
         path: values.map((point, index) => `${index ? "L" : "M"}${this.xAt(point.time).toFixed(1)} ${y(point.value).toFixed(1)}`).join(""),
-        first: { text: formatNumber(first.value), y: y(first.value) + 5 },
+        first: { text: bar(first.value), y: y(first.value) + 5 },
         last: { text: bar(last.value), x: Math.min(this.width - 8, this.xAt(last.time) + 52), y: Math.min(64, y(last.value) + 6) },
         dot: this.selected ? { x: this.xAt(this.selected.time), y: y(nearest(this.pressures, this.selected.time).value) } : null
       };

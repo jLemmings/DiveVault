@@ -24,6 +24,7 @@ import BrandMark from "~/shared/components/chart/BrandMark.vue";
 import TideLine from "~/shared/components/chart/TideLine.vue";
 import DepthWater from "~/shared/components/chart/DepthWater.vue";
 import PasswordDialog from "~/features/app/PasswordDialog.vue";
+import ConfirmDialog from "~/shared/components/ConfirmDialog.vue";
 
 const LogbookView = defineAsyncComponent(() => import("~/features/logbook/Logbook.vue"));
 const DiveDetailView = defineAsyncComponent(() => import("~/features/logbook/DiveDetail.vue"));
@@ -80,6 +81,7 @@ export default {
     TideLine,
     DepthWater,
     PasswordDialog,
+    ConfirmDialog,
     LogbookView,
     DiveDetailView,
     LogbookEditorView,
@@ -141,8 +143,22 @@ export default {
       const signedUpAs = [this.authUser?.firstName, this.authUser?.lastName].filter(Boolean).join(" ").trim();
       return this.profile.name || signedUpAs || this.currentUserEmail || this.$tx("Diver");
     },
+    // Imports is only a place to go while dives wait there; otherwise importing lives under "Log a dive".
+    shownNavItems() {
+      const importsWanted = this.waitingDives.length > 0 || this.activeNavId === "imports";
+      return this.navItems.filter((item) => item.id !== "imports" || importsWanted);
+    },
+    addMenu() {
+      return [
+        [
+          { label: this.$tx("Log a dive by hand"), icon: "i-lucide-pencil", to: PATHS.create },
+          { label: this.$tx("Import a file"), icon: "i-lucide-upload", to: PATHS.importFile },
+          { label: this.$tx("Check for new dives"), icon: "i-lucide-refresh-cw", onSelect: () => this.checkForDives() }
+        ]
+      ];
+    },
     navMenu() {
-      return this.navItems.map((item) => ({
+      return this.shownNavItems.map((item) => ({
         label: this.$tx(item.label),
         icon: item.icon,
         to: item.path,
@@ -274,6 +290,19 @@ export default {
       this.manualDiveError = "";
       this.navigate(PATHS.logbook);
     },
+    // Dive Sync sends dives in the background; this fetches them now and says what arrived.
+    async checkForDives() {
+      const before = this.waitingDives.length;
+      await this.fetchDives({ quiet: true });
+      if (this.noticeError) return;
+      const arrived = this.waitingDives.length - before;
+      if (arrived > 0) {
+        this.notice = this.$tn(arrived, "{count} new dive is waiting in Imports.", "{count} new dives are waiting in Imports.");
+        await this.navigate(PATHS.imports, { keepNotice: true });
+      } else {
+        this.notice = this.$tx("No new dives. Dive Sync sends them here as soon as it has them.");
+      }
+    },
     showDivesAt(siteName) {
       this.searchText = siteName;
       this.navigate(PATHS.logbook);
@@ -317,9 +346,14 @@ export default {
       <ULink raw class="brand" :to="paths.logbook"><brand-mark />DiveVault</ULink>
       <UNavigationMenu :items="navMenu" :aria-label="$tx('Main')" class="mast-nav" color="neutral" highlight :ui="{ link: 'mast-link' }" />
       <div class="mast-tools">
-        <UButton :to="paths.create" icon="i-lucide-plus" :aria-current="view === 'create' ? 'page' : undefined">{{
-          $tx("Log a dive")
-        }}</UButton>
+        <UFieldGroup class="add-dive">
+          <UButton :to="paths.create" icon="i-lucide-plus" :aria-current="view === 'create' ? 'page' : undefined">{{
+            $tx("Log a dive")
+          }}</UButton>
+          <UDropdownMenu :items="addMenu" :content="{ align: 'end' }">
+            <UButton icon="i-lucide-chevron-down" :aria-label="$tx('More ways to add dives')" />
+          </UDropdownMenu>
+        </UFieldGroup>
         <UTooltip :text="resolvedTheme === 'dark' ? $tx('Switch to light mode') : $tx('Switch to dark mode')">
           <UButton
             class="theme-toggle"
@@ -456,7 +490,7 @@ export default {
         @save="saveDraft"
         @delete="deleteDive"
         @apply-people="applyPeopleToWaiting"
-        @refresh="fetchDives({ quiet: true })"
+        @refresh="checkForDives"
       />
       <import-file-view
         v-else-if="view === 'importFile'"
@@ -474,6 +508,7 @@ export default {
         :load-error="profileError"
         :save-profile="saveProfile"
         :search-location="searchDiveSiteLocation"
+        :initial-site="String(nuxtRoute.query?.site || '')"
         @retry="fetchProfileData"
         @show-dives="showDivesAt"
       />
@@ -521,8 +556,8 @@ export default {
       />
     </main>
 
-    <nav v-if="view !== 'create'" class="tabs" :aria-label="$tx('Main')">
-      <ULink raw v-for="item in navItems" :key="item.id" :to="item.path" :aria-current="activeNavId === item.id ? 'page' : undefined">
+    <nav v-if="view !== 'create'" class="tabs" :style="{ '--tab-count': shownNavItems.length + 1 }" :aria-label="$tx('Main')">
+      <ULink raw v-for="item in shownNavItems" :key="item.id" :to="item.path" :aria-current="activeNavId === item.id ? 'page' : undefined">
         <span class="tab-icon">
           <UChip :show="item.id === 'imports' && waitingDives.length > 0" :text="waitingDives.length" color="error" size="3xl" inset>
             <UIcon :name="item.icon" class="nav-icon" aria-hidden="true" />
@@ -537,6 +572,7 @@ export default {
     </nav>
 
     <password-dialog v-if="passwordDialogOpen" :api="api" @close="passwordDialogOpen = false" />
+    <confirm-dialog />
   </div>
 </template>
 

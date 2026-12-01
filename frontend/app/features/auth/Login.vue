@@ -3,13 +3,11 @@ import { loginWithPassword, registerUser } from "~/shared/composables/auth.js";
 import { authStatusUrl } from "~/shared/api/endpoints.js";
 import { LOCALES } from "~/i18n/locales.js";
 import BrandMark from "~/shared/components/chart/BrandMark.vue";
-import TideLine from "~/shared/components/chart/TideLine.vue";
 import DepthWater from "~/shared/components/chart/DepthWater.vue";
-import SeaSwell from "~/shared/components/chart/SeaSwell.vue";
 
 export default {
   name: "LoginView",
-  components: { BrandMark, TideLine, DepthWater, SeaSwell },
+  components: { BrandMark, DepthWater },
   props: {
     currentLocale: { type: String, default: "en" },
     setLocale: { type: Function, required: true }
@@ -113,9 +111,9 @@ export default {
 </script>
 
 <template>
-  <div class="app shelf arrival">
-    <sea-swell tall />
+  <div class="app arrival">
     <header class="land arrival-top">
+      <span class="brand"><brand-mark />DiveVault</span>
       <UFormField class="arrival-language" :label="$tx('Language')">
         <USelect
           :model-value="currentLocale"
@@ -125,16 +123,10 @@ export default {
         />
       </UFormField>
     </header>
-    <div class="arrival-mast">
-      <div class="arrival-name">
-        <brand-mark />
-        <p>DiveVault</p>
-      </div>
-    </div>
-    <tide-line />
-    <depth-water class="arrival-water" floor="shelf" height="64px" :contoured="false" />
     <main class="arrival-main">
-      <p class="site arrival-line">{{ $tx("Your dives, from the surface down.") }}</p>
+      <depth-water class="arrival-water">
+        <p class="arrival-line">{{ $tx("Your dives, from the surface down.") }}</p>
+      </depth-water>
       <form class="stack card arrival-form" @submit.prevent="submit">
         <h1 class="h2">{{ registering ? $tx("Create your account") : $tx("Sign in") }}</h1>
         <UAlert
@@ -178,6 +170,9 @@ export default {
         /></UFormField>
         <UCheckbox v-model="showPassword" :label="$tx('Show password')" />
         <UButton type="submit" size="xl" block :loading="loading" class="arrival-submit">{{ submitLabel }}</UButton>
+        <p v-if="!registering" class="soft small arrival-forgot">
+          {{ $tx("Forgot your password? Ask whoever runs this DiveVault to reset it for you.") }}
+        </p>
         <UButton v-if="registering || canRegister" color="neutral" variant="ghost" block @click="toggleMode">
           {{ registering ? $tx("I already have an account") : $tx("Create an account") }}
         </UButton>
@@ -187,100 +182,93 @@ export default {
 </template>
 
 <style>
-.arrival {
-  background: var(--shelf);
-}
-
 .arrival-top {
-  justify-content: flex-end !important;
-  padding-top: 22px;
-  padding-bottom: 0;
+  justify-content: space-between;
 }
 
 .arrival-language {
   width: 170px;
-  margin-left: auto;
 }
 
-.arrival-mast {
-  padding: 34px var(--gutter) 22px;
+.arrival-language [data-slot="label"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
 }
 
-.arrival-name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 28px;
-  max-width: 1040px;
-  margin: 0 auto;
-}
-
-.arrival-name svg {
-  width: 150px;
-}
-
-.arrival-name p {
-  font-size: clamp(56px, 9vw, 108px);
-  font-weight: 800;
-  line-height: 1;
-}
-
-.arrival-water {
-  min-height: 64px;
-}
-
+/* The water panel and the form side by side: the panel says what DiveVault is, the form lets you in. */
 .app.arrival > .arrival-main {
+  display: grid;
   flex: 1 0 auto;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  align-items: flex-start;
-  gap: 34px 90px;
+  grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr);
+  align-items: stretch;
+  gap: 24px;
   width: 100%;
-  max-width: 1120px;
+  max-width: 1200px;
   margin: 0 auto;
-  padding: 56px var(--gutter) 90px;
+  padding: 40px var(--gutter);
+}
+
+.app.arrival .arrival-water {
+  display: flex;
+  min-height: 480px;
+  margin: 0;
+}
+
+.arrival-water .depth-water-content {
+  display: flex;
+  align-items: flex-end;
+  padding: 40px;
 }
 
 .arrival-line {
-  flex: 1 1 300px;
-  font-size: 44px;
-  font-weight: 700;
-  line-height: 1.12;
+  max-width: 12ch;
+  font-size: clamp(40px, 5vw, 64px);
+  font-stretch: 112%;
+  font-weight: 760;
+  letter-spacing: -0.03em;
+  line-height: 1.02;
 }
 
 .arrival-form {
-  flex: 1 1 300px;
+  align-self: center;
   gap: 18px;
   min-width: 0;
+  padding: 32px;
 }
 
 .arrival-form .arrival-submit {
   align-self: stretch;
 }
 
-@media (max-width: 700px) {
-  .arrival-mast {
-    padding-top: 8px;
-    padding-bottom: 12px;
-  }
+.arrival-forgot {
+  margin-top: -6px;
+  text-align: center;
+}
 
-  .arrival-name svg {
-    width: 88px;
-  }
-
+@media (max-width: 800px) {
   .app.arrival > .arrival-main {
-    gap: 22px;
-    padding-top: 26px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding-top: 16px;
+  }
+
+  .app.arrival .arrival-water {
+    min-height: 200px;
+  }
+
+  .arrival-water .depth-water-content {
+    padding: 24px;
   }
 
   .arrival-line {
-    flex-basis: 100%;
-    font-size: 30px;
+    font-size: 36px;
   }
 
   .arrival-form {
-    flex-basis: 100%;
+    padding: 20px;
   }
 }
 </style>

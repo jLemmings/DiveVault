@@ -1,4 +1,5 @@
 <script>
+import { askToConfirm } from "~/shared/composables/confirm.js";
 import { fetchAuthSettings, fetchUsers, updateAuthSettings } from "~/shared/api/auth.js";
 import { requireJson } from "~/shared/api/client.js";
 import { userUrl } from "~/shared/api/endpoints.js";
@@ -95,7 +96,12 @@ export default {
       if (saved) await this.load();
     },
     async remove(user) {
-      if (!window.confirm(this.$tx("Delete {email} and their data? This cannot be undone.", { email: user.email }))) return;
+      const confirmed = await askToConfirm({
+        title: this.$tx("Delete this account?"),
+        body: this.$tx("Delete {email} and their data? This cannot be undone.", { email: user.email }),
+        action: this.$tx("Delete account")
+      });
+      if (!confirmed) return;
       const saved = await this.run(() => this.api.json(userUrl(user.id), { method: "DELETE" }), "Account deleted.");
       if (saved) await this.load();
     },
