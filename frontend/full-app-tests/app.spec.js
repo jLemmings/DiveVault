@@ -76,7 +76,9 @@ test("runs auth, frontend, and backend against a deployed app stack", async ({ p
   await page.getByLabel("Start time").fill("10:30");
   await page.getByLabel("Time underwater, minutes").fill("37");
   await page.getByLabel("Max depth, metres").fill("14.2");
-  await page.getByLabel("Tank size, litres").selectOption("12");
+  // The tank size is a Nuxt UI select (a combobox with a list of options), not a native <select>.
+  await page.getByRole("combobox", { name: "Tank size, litres" }).click();
+  await page.getByRole("option", { name: "12", exact: true }).click();
   await page.getByLabel("Dive site, required").fill(TEST_SITE);
   await page.getByLabel("Notes", { exact: true }).fill("Created by the full application CI pipeline.");
   await page.getByRole("button", { name: "Add to logbook" }).click();
