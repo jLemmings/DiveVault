@@ -1,6 +1,8 @@
 import { LOCALE_STORAGE_KEY, THEME_STORAGE_KEY } from "~/config/storage.js";
 
 const SUPPORTED_THEMES = new Set(["system", "light", "dark"]);
+// DiveVault opens at night: the dark theme is the default until someone picks another.
+const DEFAULT_THEME = "dark";
 
 export function normalizeLocale(locale, supportedLocales) {
   const normalized = typeof locale === "string" ? locale.trim().slice(0, 2).toLowerCase() : "";
@@ -24,15 +26,15 @@ export function getBrowserLocale(supportedLocales) {
 
 export function normalizeThemePreference(theme) {
   const normalized = typeof theme === "string" ? theme.trim().toLowerCase() : "";
-  return SUPPORTED_THEMES.has(normalized) ? normalized : "system";
+  return SUPPORTED_THEMES.has(normalized) ? normalized : DEFAULT_THEME;
 }
 
 export function getStoredThemePreference() {
-  if (typeof window === "undefined") return "system";
+  if (typeof window === "undefined") return DEFAULT_THEME;
   try {
-    return normalizeThemePreference(window.localStorage.getItem(THEME_STORAGE_KEY) || "system");
+    return normalizeThemePreference(window.localStorage.getItem(THEME_STORAGE_KEY) || DEFAULT_THEME);
   } catch {
-    return "system";
+    return DEFAULT_THEME;
   }
 }
 

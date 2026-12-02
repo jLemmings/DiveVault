@@ -130,7 +130,15 @@ export default {
         <tide-line />
         <p v-if="error" class="pad big" role="alert">{{ $tx(error) }}</p>
       </template>
-      <dive-detail-view v-else-if="selectedDive" :dive="selectedDive" :all-dives="dives" public-view @close="selectedId = null" />
+      <dive-detail-view
+        v-else-if="selectedDive"
+        :key="selectedDive.id"
+        :dive="selectedDive"
+        :all-dives="dives"
+        public-view
+        @close="selectedId = null"
+        @open="open"
+      />
       <template v-else>
         <div class="topside public-head">
           <h1 class="h1 display">{{ title }}</h1>

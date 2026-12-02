@@ -2,6 +2,7 @@
 import { loadLeaflet } from "~/shared/utils/leaflet-loader.js";
 import { PLACE_LABELS_URL, createChartLayer } from "~/shared/utils/chart-tiles.js";
 import { escapeHtml } from "~/shared/utils/dive-map.js";
+import { metres } from "~/shared/utils/format.js";
 
 const LABEL_GAP = 9;
 
@@ -9,7 +10,7 @@ function overlaps(first, second) {
   return first.left < second.right && first.right > second.left && first.top < second.bottom && first.bottom > second.top;
 }
 
-// Sites drawn as soundings: the deepest dive at each, with the decimal dropped as on a nautical chart.
+// Sites drawn as soundings: the deepest dive at each, written out in metres so nobody has to know chart notation.
 export default {
   name: "SiteChart",
   props: {
@@ -120,8 +121,7 @@ export default {
     markerHtml(site, selected) {
       let sounding = "";
       if (typeof site.deepest === "number") {
-        const [whole, part] = site.deepest.toFixed(1).split(".");
-        sounding = `<b>${whole}<sub>${part}</sub></b>`;
+        sounding = `<b>${escapeHtml(metres(site.deepest))}</b>`;
       }
       const words = `<span class="sounding-words"><i>${escapeHtml(site.name || this.$tx("No site"))}</i>${sounding}</span>`;
       return `<span class="sounding${selected ? " chosen" : ""}"><span class="sounding-dot"></span>${words}</span>`;
@@ -221,7 +221,7 @@ export default {
 .app .site-chart-sea.leaflet-container {
   background: var(--deep);
   color: var(--ink);
-  font-family: "Alegreya Sans", sans-serif;
+  font-family: var(--font-display);
 }
 
 .app .site-chart-sea svg,
@@ -311,15 +311,8 @@ export default {
 }
 
 .sounding-words b {
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 800;
-}
-
-.sounding-words sub {
-  position: relative;
-  bottom: -4px;
-  font-size: 12px;
-  vertical-align: baseline;
 }
 
 .sounding .sounding-words[data-side="west"] {

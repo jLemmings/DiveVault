@@ -1,4 +1,5 @@
 <script>
+import { askToConfirm } from "~/shared/composables/confirm.js";
 import { API_ENDPOINTS } from "~/shared/api/endpoints.js";
 import { apiError, parseJson } from "~/shared/api/client.js";
 import { normalizeRequiredLogbookFields, logbookRequirementFieldOptions } from "~/shared/utils/core.js";
@@ -10,9 +11,9 @@ import UserAccess from "./components/UserAccess.vue";
 import packageJson from "../../../package.json";
 
 const THEMES = [
-  { value: "system", label: "Follow the system" },
+  { value: "dark", label: "Night chart" },
   { value: "light", label: "Day chart" },
-  { value: "dark", label: "Night chart" }
+  { value: "system", label: "Follow the system" }
 ];
 const SHOWABLE = ["weather_description", "visibility", "wetsuit_description", "weight_description"];
 const LONG_REQUEST_MS = 120000;
@@ -32,7 +33,7 @@ export default {
     loadError: { type: String, default: "" },
     canManageUsers: Boolean,
     locale: { type: String, default: "en" },
-    theme: { type: String, default: "system" },
+    theme: { type: String, default: "dark" },
     saveProfile: { type: Function, required: true },
     reloadAccount: { type: Function, required: true }
   },
@@ -134,11 +135,16 @@ export default {
         "Could not make the download."
       );
     },
-    restore(event) {
+    async restore(event) {
       const file = event.target.files?.[0];
       event.target.value = "";
       if (!file) return undefined;
-      if (!window.confirm(this.$tx("Restore {file}? Your lists and gear will be replaced.", { file: file.name }))) return undefined;
+      const confirmed = await askToConfirm({
+        title: this.$tx("Restore a backup?"),
+        body: this.$tx("Restore {file}? Your lists and gear will be replaced.", { file: file.name }),
+        action: this.$tx("Restore backup")
+      });
+      if (!confirmed) return undefined;
       const type = file.name.toLowerCase().endsWith(".json") ? "application/json" : "application/zip";
       return this.run(
         "restore",

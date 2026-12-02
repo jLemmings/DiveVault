@@ -64,8 +64,12 @@ export default {
       :class="{ need: needs('weather_description', draft[keys.weather]) }"
       :label="labelled('weather_description', 'Weather')"
     >
-      <UInput
+      <!-- Weather notes run long, so the field grows with them instead of cutting them off. -->
+      <UTextarea
         :model-value="draft[keys.weather]"
+        :rows="1"
+        autoresize
+        :maxrows="4"
         :placeholder="manual ? $tx('Sunny, calm') : ''"
         @update:model-value="$emit('change', keys.weather, $event)"
       />

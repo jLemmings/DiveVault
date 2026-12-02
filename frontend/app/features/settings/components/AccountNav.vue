@@ -33,6 +33,8 @@ export default {
 .account-nav {
   flex: none;
   gap: 4px 32px;
-  padding: 4px var(--gutter) 10px;
+  margin: 0 var(--gutter);
+  padding: 0;
+  border-bottom: 1px solid var(--line);
 }
 </style>

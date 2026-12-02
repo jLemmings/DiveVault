@@ -118,7 +118,7 @@ test("moves between the four places and the diver's pages", async ({ page }) => 
 
   await nav.getByRole("link", { name: "Gear" }).click();
   await expect(page).toHaveURL(/\/equipment$/);
-  await expect(page.getByRole("heading", { name: "Kit list" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Needs attention/ })).toBeVisible();
 
   await page.getByRole("banner").getByRole("link", { name: "Avery Marlow" }).click();
   await expect(page).toHaveURL(/\/settings$/);
@@ -211,6 +211,76 @@ test("sorts, filters, and pages the logbook", async ({ page }) => {
   await expect(rows.first()).toContainText("House Reef");
 });
 
+test("steps between dives and asks before deleting one", async ({ page }) => {
+  const data = baseData();
+  data.dives.push(buildDive({ id: 102, site: "House Reef", status: "complete", started_at: "2026-03-16T09:00:00Z" }));
+  await installAppMocks(page, { data });
+  await gotoAndWait(page, "/logs/101");
+
+  await expect(page.getByRole("button", { name: "Older dive" })).toBeDisabled();
+  await page.keyboard.press("ArrowRight");
+  await expect(page).toHaveURL(/\/logs\/102$/);
+  await expect(page.getByRole("heading", { name: "House Reef" })).toBeVisible();
+  await page.getByRole("link", { name: "Older dive" }).click();
+  await expect(page).toHaveURL(/\/logs\/101$/);
+
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete dive" }).click();
+  const question = page.getByRole("alertdialog", { name: "Delete this dive?" });
+  await expect(question).toContainText("Delete Blue Hole on 15 Mar from your logbook?");
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(question).toHaveCount(0);
+  await expect(page).toHaveURL(/\/logs\/101$/);
+
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Delete dive" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete dive" }).click();
+  await expect(page.getByText("Dive deleted.")).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("clears every logbook filter at once", async ({ page }) => {
+  const data = baseData();
+  data.dives = ["Blue Hole", "House Reef", "Blue Hole"].map((site, index) =>
+    buildDive({ id: 400 + index, site, status: "complete", started_at: `2026-03-0${index + 1}T09:00:00Z` })
+  );
+  await installAppMocks(page, { data });
+  await gotoAndWait(page);
+  const rows = page.locator("tbody tr");
+
+  await page.getByLabel("Search").fill("nothing like this");
+  await expect(page.getByText("No dives match.", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).last().click();
+  await expect(page.getByLabel("Search")).toHaveValue("");
+  await expect(rows).toHaveCount(3);
+
+  await page.locator(".logbook-tools").getByRole("button", { name: "Site", exact: true }).click();
+  await page.getByRole("option", { name: "House Reef" }).click();
+  await page.keyboard.press("Escape");
+  await expect(rows).toHaveCount(1);
+  await page.getByRole("button", { name: "Remove filter Site: House Reef" }).click();
+  await expect(rows).toHaveCount(3);
+});
+
+test("keeps Imports out of the way until dives are waiting", async ({ page }) => {
+  const data = baseData();
+  data.dives = data.dives.filter((dive) => dive.id !== 202);
+  await installAppMocks(page, { data });
+  await gotoAndWait(page);
+
+  await expect(mainNav(page).getByRole("link")).toHaveText([/Logbook/, /Sites/, /Gear/]);
+  await page.getByRole("button", { name: "More ways to add dives" }).click();
+  await page.getByRole("menuitem", { name: "Import a file" }).click();
+  await expect(page).toHaveURL(/\/imports\/file$/);
+
+  await gotoAndWait(page, "/imports");
+  await expect(page.getByRole("heading", { name: "Every dive has surfaced" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recently added" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Blue Hole/ })).toHaveAttribute("href", /\/logs\/101$/);
+  await page.getByRole("button", { name: "Check for new dives" }).click();
+  await expect(page.getByText("No new dives. Dive Sync sends them here as soon as it has them.")).toBeVisible();
+});
+
 test("shows a waiting import's fields and completes it", async ({ page }) => {
   await installAppMocks(page);
   await gotoAndWait(page, "/imports");
@@ -240,7 +310,7 @@ test("applies one buddy to every waiting dive and opens the next after saving", 
   await queue.getByRole("button", { name: "Use for all 2 dives" }).click();
   await expect(page.getByText("Saved on 2 dives. Sites were left as they were.")).toBeVisible();
 
-  await page.getByRole("button", { name: "Blue Hole", exact: true }).click();
+  await page.getByRole("button", { name: /^Blue Hole, last dived / }).click();
   await page.getByRole("button", { name: "Add to logbook, open next" }).click();
   await expect(page).toHaveURL(/\/imports\/203$/);
   await expect(page.locator(".import-dive").getByLabel("Buddy")).toHaveValue("Jonah");
@@ -315,7 +385,9 @@ test("edits sites on the chart page", async ({ page }) => {
   await gotoAndWait(page, "/map");
 
   await expect(page.locator(".site-chart-sea.leaflet-container")).toBeVisible();
-  await expect(page.locator(".sounding").filter({ hasText: "Blue Hole" })).toContainText("248");
+  await expect(page.locator(".sounding").filter({ hasText: "Blue Hole" })).toContainText("24.8 m");
+  await expect(page.getByLabel("Location", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit site" }).click();
   await page.getByLabel("Location", { exact: true }).fill("South Andros");
   const sent = requestBody(page, "PUT", "/api/profile");
   await page.getByRole("button", { name: "Save site" }).click();
@@ -323,6 +395,7 @@ test("edits sites on the chart page", async ({ page }) => {
     dive_sites: [{ id: "site-1", name: "Blue Hole", location: "South Andros", country: "Bahamas", latitude: 26.508, longitude: -77.089 }]
   });
   await expect(page.getByText("Site saved.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Edit site" })).toBeVisible();
 
   await page.getByRole("button", { name: "Show them" }).click();
   await expect(page.getByLabel("Search")).toHaveValue("Blue Hole");
@@ -343,9 +416,9 @@ test("manages gear and marks it serviced", async ({ page }) => {
   await dialog.getByLabel("On every dive, as part of my usual kit").check();
   await dialog.getByRole("button", { name: "Save gear" }).click();
   await expect(page.getByText("Gear saved.")).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: "Scubapro Reef Shop BCD" })).toContainText("12 months or 50 dives");
+  await expect(page.getByRole("listitem").filter({ hasText: "Scubapro Reef Shop BCD" })).toContainText("12 months or 50 dives");
 
-  const regulator = page.getByRole("row").filter({ hasText: "Aqualung" });
+  const regulator = page.getByRole("listitem").filter({ hasText: "Aqualung" });
   await regulator.getByRole("button", { name: "Mark serviced" }).click();
   await expect(page.getByText("Marked as serviced.")).toBeVisible();
   // A service stamped later than the booked date clears it.
@@ -375,12 +448,20 @@ test("edits the diver's lists and shares the logbook", async ({ page }) => {
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Noor", { exact: true })).toBeVisible();
 
-  await page.getByLabel("Anyone with the link can see my dives").check();
-  await page.getByLabel("Link name").fill("Avery Dives");
+  // The switch saves at once.
   const sharing = requestBody(page, "PUT", "/api/profile");
-  await page.getByRole("button", { name: "Save sharing" }).click();
-  expect(await sharing).toEqual({ public_dives_enabled: true, public_slug: "avery-dives" });
+  await page.getByRole("switch", { name: "Anyone with the link can see my dives" }).click();
+  expect(await sharing).toEqual({ public_dives_enabled: true, public_slug: "avery-marlow" });
   await expect(page.getByText("Your logbook is public.")).toBeVisible();
+  await expect(page.getByText(/\/public\/avery-marlow$/)).toBeVisible();
+
+  // A new link name shows where it will lead and is saved with its own button.
+  await page.getByLabel("Link name").fill("Avery Dives");
+  await expect(page.getByText(/\/public\/avery-dives$/)).toBeVisible();
+  const renamed = requestBody(page, "PUT", "/api/profile");
+  await page.getByRole("button", { name: "Save link name" }).click();
+  expect(await renamed).toEqual({ public_dives_enabled: true, public_slug: "avery-dives" });
+  await expect(page.getByText("Link name saved.")).toBeVisible();
   await expect(page.getByRole("link", { name: "See it" })).toHaveAttribute("href", /\/public\/avery-dives$/);
 });
 
@@ -388,7 +469,7 @@ test("adds a certification card", async ({ page }) => {
   await installAppMocks(page);
   await gotoAndWait(page, "/settings");
 
-  await page.getByRole("button", { name: "Add a card" }).click();
+  await page.getByRole("button", { name: "Add your first card" }).click();
   const dialog = page.getByRole("dialog", { name: "Add a card" });
   await dialog.getByLabel("Certification").fill("Rescue Diver");
   await dialog.getByLabel("Agency").fill("PADI");
@@ -412,11 +493,13 @@ test("saves application choices as they change", async ({ page }) => {
   }
   await expect(page.getByRole("heading", { name: "Who can sign in" })).toHaveCount(0);
 
+  // Night is the default; a chosen theme is kept across visits.
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.getByRole("combobox", { name: "Theme" }).click();
-  await page.getByRole("option", { name: "Night" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("option", { name: "Day" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
 
 test("covers the owner's user management", async ({ page }) => {

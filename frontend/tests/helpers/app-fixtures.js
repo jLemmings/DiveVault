@@ -636,6 +636,18 @@ async function installAppMocks(page, options = {}) {
       return;
     }
 
+    const diveMatch = pathname.match(/^\/api\/dives\/([^/]+)$/);
+    if (diveMatch && request.method() === "DELETE") {
+      const before = data.dives.length;
+      data.dives = data.dives.filter((dive) => String(dive.id) !== diveMatch[1]);
+      await fulfillJson(
+        route,
+        data.dives.length < before ? { deleted: true } : { error: "Dive not found." },
+        data.dives.length < before ? 200 : 404
+      );
+      return;
+    }
+
     const logbookMatch = pathname.match(/^\/api\/dives\/([^/]+)\/logbook$/);
     if (logbookMatch && request.method() === "PUT") {
       const payload = request.postDataJSON ? request.postDataJSON() : JSON.parse(request.postData() || "{}");

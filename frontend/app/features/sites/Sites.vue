@@ -1,6 +1,7 @@
 <script>
 import { numericCoordinate, normalizeSiteName, validCoordinates } from "~/shared/utils/dive-map.js";
-import { dayMonthLong } from "~/shared/utils/format.js";
+import { dayMonthLong, position } from "~/shared/utils/format.js";
+import { askToConfirm } from "~/shared/composables/confirm.js";
 import { buildSites } from "~/shared/utils/sites.js";
 import { divePath } from "~/routing/routes.js";
 import TideLine from "~/shared/components/chart/TideLine.vue";
@@ -40,17 +41,19 @@ export default {
     loaded: Boolean,
     loadError: { type: String, default: "" },
     saveProfile: { type: Function, required: true },
-    searchLocation: { type: Function, required: true }
+    searchLocation: { type: Function, required: true },
+    // A site name from the address (/map?site=...), so a dive can open its own site.
+    initialSite: { type: String, default: "" }
   },
   emits: ["retry", "show-dives"],
   data() {
     return {
-      pickedKey: "",
+      pickedKey: normalizeSiteName(this.initialSite),
       draft: draftOf(null),
       query: "",
       showAll: false,
       adding: false,
-      renaming: false,
+      editing: false,
       saving: false,
       searching: false,
       status: "",
@@ -89,6 +92,13 @@ export default {
         return !query || [site.name, site.saved?.location, site.saved?.country].join(" ").toLowerCase().includes(query);
       });
     },
+    place() {
+      const saved = this.selected?.saved;
+      return [saved?.location, saved?.country].filter(Boolean).join(", ");
+    },
+    positionLabel() {
+      return position(this.selected?.coordinates);
+    },
     listed() {
       return this.showAll || this.query ? this.matches : this.matches.slice(0, LIST_LENGTH);
     }
@@ -98,8 +108,11 @@ export default {
       immediate: true,
       handler() {
         this.draft = draftOf(this.selected);
-        this.renaming = false;
+        this.editing = false;
       }
+    },
+    initialSite(name) {
+      if (name) this.pickedKey = normalizeSiteName(name);
     },
     savedSites() {
       this.draft = draftOf(this.selected);
@@ -107,15 +120,34 @@ export default {
   },
   methods: {
     divePath,
-    pick(key) {
+    async pick(key) {
       if (key === this.selectedKey) return;
-      if (this.changed && !window.confirm(this.$tx("Leave this site without saving your changes?"))) return;
+      if (this.editing && this.changed) {
+        const leave = await askToConfirm({
+          title: this.$tx("Leave without saving?"),
+          body: this.$tx("Leave this site without saving your changes?"),
+          action: this.$tx("Leave without saving")
+        });
+        if (!leave) return;
+      }
       this.pickedKey = key;
       this.status = "";
       this.error = "";
     },
-    place({ lat, lon }) {
+    // Dragging or clicking the marker starts an edit, so the new position can be saved or cancelled.
+    movePin({ lat, lon }) {
       this.draft = { ...this.draft, latitude: String(lat), longitude: String(lon) };
+      this.editing = true;
+    },
+    startEditing() {
+      this.status = "";
+      this.error = "";
+      this.editing = true;
+    },
+    cancelEditing() {
+      this.draft = draftOf(this.selected);
+      this.editing = false;
+      this.error = "";
     },
     async write(list, message) {
       await this.saveProfile({ dive_sites: list.map(sitePayload) });
@@ -167,6 +199,7 @@ export default {
         const list = saved ? this.savedSites.map((entry) => (entry === saved ? next : entry)) : [...this.savedSites, next];
         this.pickedKey = key;
         await this.write(list, "Site saved.");
+        this.editing = false;
       } catch (error) {
         this.error = error?.message || "Could not save the site.";
       } finally {
@@ -175,7 +208,12 @@ export default {
     },
     async remove() {
       const { saved, name } = this.selected;
-      if (!window.confirm(this.$tx("Remove {site} from your saved sites? Dives there keep the name.", { site: name }))) return;
+      const confirmed = await askToConfirm({
+        title: this.$tx("Remove this site?"),
+        body: this.$tx("Remove {site} from your saved sites? Dives there keep the name.", { site: name }),
+        action: this.$tx("Remove")
+      });
+      if (!confirmed) return;
       this.saving = true;
       this.error = "";
       try {
@@ -239,7 +277,7 @@ export default {
       :actions="[{ label: $tx('Try again'), color: 'error', variant: 'outline', onClick: () => $emit('retry') }]"
     />
     <div class="cols fill sites-layout">
-      <site-chart class="main" :sites="sites" :selected-key="selectedKey" :draft="chartDraft" @select="pick" @move="place" />
+      <site-chart class="main" :sites="sites" :selected-key="selectedKey" :draft="chartDraft" @select="pick" @move="movePin" />
       <aside class="side pad stack sites-side">
         <div class="row between">
           <h1 class="h1">{{ $tx("Sites") }}</h1>
@@ -253,14 +291,14 @@ export default {
           <div class="row between site-name">
             <h2 class="h2 site act wrap-anywhere-text">{{ selected.name || $tx("No site") }}</h2>
             <UButton
+              v-if="loaded && selected.name && !editing"
               color="neutral"
-              variant="ghost"
+              variant="outline"
               size="sm"
-              v-if="loaded && selected.saved && !renaming"
-              @click="renaming = true"
               icon="i-lucide-pencil"
+              @click="startEditing"
             >
-              {{ $tx("Rename") }}
+              {{ selected.saved ? $tx("Edit site") : $tx("Add details") }}
             </UButton>
           </div>
           <p>
@@ -272,23 +310,23 @@ export default {
               {{ $tx("Show them") }}
             </UButton>
           </p>
-          <template v-if="selected.name && loaded">
-            <UFormField v-if="renaming" :label="$tx('Site name')"><UInput v-model="draft.name" /></UFormField>
+          <dl v-if="selected.name && !editing" class="kv">
+            <dt>{{ $tx("Location") }}</dt>
+            <dd :class="{ soft: !place }">{{ place || "–" }}</dd>
+            <dt>{{ $tx("Position") }}</dt>
+            <dd :class="{ soft: !positionLabel }">{{ positionLabel || $tx("Not on the chart yet") }}</dd>
+          </dl>
+          <template v-if="selected.name && loaded && editing">
+            <UFormField :label="$tx('Site name')"><UInput v-model="draft.name" /></UFormField>
             <div class="form pair">
               <UFormField :label="$tx('Location')"><UInput v-model="draft.location" /></UFormField>
               <UFormField :label="$tx('Country')"><UInput v-model="draft.country" /></UFormField>
               <UFormField :label="$tx('Latitude')"><UInput v-model="draft.latitude" inputmode="decimal" /></UFormField>
               <UFormField :label="$tx('Longitude')"><UInput v-model="draft.longitude" inputmode="decimal" /></UFormField>
             </div>
-            <div class="row site-actions">
-              <UButton type="submit" :loading="saving">{{ saving ? $tx("Saving…") : $tx("Save site") }}</UButton>
-              <UButton color="neutral" variant="outline" :loading="searching" @click="find" icon="i-lucide-search">
-                {{ searching ? $tx("Searching…") : $tx("Find by location") }}
-              </UButton>
-              <UButton color="error" variant="ghost" v-if="selected.saved" :disabled="saving" @click="remove" icon="i-lucide-trash-2"
-                >{{ $tx("Remove") }}
-              </UButton>
-            </div>
+            <UButton class="self-start" color="neutral" variant="outline" :loading="searching" @click="find" icon="i-lucide-search">
+              {{ searching ? $tx("Searching…") : $tx("Find by location") }}
+            </UButton>
             <p class="soft small">
               {{
                 chartDraft?.coordinates
@@ -296,6 +334,15 @@ export default {
                   : $tx("You can also click the chart to place it.")
               }}
             </p>
+            <div class="row between site-actions">
+              <span class="row site-actions">
+                <UButton type="submit" :loading="saving">{{ saving ? $tx("Saving…") : $tx("Save site") }}</UButton>
+                <UButton color="neutral" variant="ghost" :disabled="saving" @click="cancelEditing">{{ $tx("Cancel") }}</UButton>
+              </span>
+              <UButton color="error" variant="ghost" v-if="selected.saved" :disabled="saving" @click="remove" icon="i-lucide-trash-2"
+                >{{ $tx("Remove") }}
+              </UButton>
+            </div>
           </template>
         </form>
 
