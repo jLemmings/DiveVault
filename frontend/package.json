@@ -43,6 +43,11 @@
   "overrides": {
     "readdir-glob": {
       "minimatch": "^11.0.10"
+    },
+    "@vercel/nft": {
+      "@mapbox/node-pre-gyp": {
+        "tar": "^8.1.0"
+      }
     }
   }
 }
