@@ -37,7 +37,7 @@
     "eslint-plugin-vue": "^10.13.0",
     "globals": "^17.15.0",
     "postcss": "^8.5.34",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "tailwindcss": "^4.3.5"
   },
   "overrides": {
