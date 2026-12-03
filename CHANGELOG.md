@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.8.0](https://github.com/jLemmings/DiveVault/compare/v0.7.0...v0.8.0) (2026-12-03)
+
+
+### Features
+
+* redesign the app with a modern Nuxt UI 4 look ([#208](https://github.com/jLemmings/DiveVault/issues/208)) ([2361a35](https://github.com/jLemmings/DiveVault/commit/2361a356c8b7bcc8124a1f740f2830d5fe685cc3))
+* rework to nuxt components ([14d977d](https://github.com/jLemmings/DiveVault/commit/14d977ddf730f42f23271a9cc9bead1a9d5be121))
+
+
+### Bug Fixes
+
+* **deps:** patch tar in the frontend dependency tree ([#210](https://github.com/jLemmings/DiveVault/issues/210)) ([bd84d88](https://github.com/jLemmings/DiveVault/commit/bd84d889d058e77de4d0575b903f293645712e2c))
+
+
+### Dependencies
+
+* update module github.com/golang-jwt/jwt/v5 to v5.4.0 ([#206](https://github.com/jLemmings/DiveVault/issues/206)) ([6998b82](https://github.com/jLemmings/DiveVault/commit/6998b82bcfb0c871c631662679d0dfac910df647))
+* update node.js to v26.14.0 ([#207](https://github.com/jLemmings/DiveVault/issues/207)) ([62e3f8d](https://github.com/jLemmings/DiveVault/commit/62e3f8dc43c577d93e10b7367094e272aecee4bb))
+
 ## [0.7.0](https://github.com/jLemmings/DiveVault/compare/v0.4.0...v0.7.0) (2026-11-22)
 
 
