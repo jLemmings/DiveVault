@@ -209,7 +209,7 @@ export default {
   <article class="page dive">
     <header v-if="!publicView" class="land spread phone-only">
       <UButton color="neutral" variant="ghost" icon="i-lucide-chevron-left" :to="paths.logbook">{{ $tx("Logbook") }}</UButton>
-      <span class="row dive-phone-tools">
+      <span class="flex flex-wrap items-center">
         <UButton color="neutral" variant="ghost" icon="i-lucide-pencil" :to="editPath()">{{ $tx("Edit") }}</UButton>
         <UDropdownMenu :items="moreActions" :content="{ align: 'end' }">
           <UButton color="neutral" variant="ghost" icon="i-lucide-ellipsis" :aria-label="$tx('More actions')" />
@@ -218,7 +218,11 @@ export default {
     </header>
     <header class="topside dive-head">
       <div>
-        <nav v-if="publicView || older || newer" class="row dive-steps" :aria-label="$tx('Other dives')">
+        <nav
+          v-if="publicView || older || newer"
+          class="mb-1 flex min-h-8 flex-wrap items-center gap-1 max-[700px]:mb-0 max-[700px]:min-h-0"
+          :aria-label="$tx('Other dives')"
+        >
           <UButton v-if="publicView" color="neutral" variant="ghost" icon="i-lucide-chevron-left" class="-ml-2.5" @click="$emit('close')">
             {{ $tx("All dives") }}
           </UButton>
@@ -252,10 +256,10 @@ export default {
             </UButton>
           </template>
         </nav>
-        <h1 class="h1 site display">{{ title }}</h1>
+        <h1 class="h1 display">{{ title }}</h1>
         <p class="soft big desk-only">{{ subtitle }}</p>
         <p class="soft phone-only">{{ shortSubtitle }}</p>
-        <div v-if="!publicView" class="row dive-actions desk-only">
+        <div v-if="!publicView" class="desk-only mt-4 flex flex-wrap items-center gap-2">
           <UButton :to="editPath()" icon="i-lucide-pencil">{{ $tx("Edit logbook") }}</UButton>
           <UDropdownMenu :items="moreActions" :content="{ align: 'start' }">
             <UButton color="neutral" variant="outline" icon="i-lucide-ellipsis" :loading="deleting" :aria-label="$tx('More actions')" />
@@ -273,18 +277,18 @@ export default {
 
     <depth-profile :dive="dive" />
 
-    <div class="cols pad dive-words">
-      <div class="readings phone-only">
+    <div class="cols pad items-start gap-4">
+      <div class="readings phone-only basis-full">
         <p v-for="reading in phoneReadings" :key="reading.label">
           <strong>{{ reading.value }}</strong><span>{{ $tx(reading.label) }}</span>
         </p>
       </div>
-      <section class="stack card dive-notes">
+      <section class="stack card flex-[2_1_340px] max-[700px]:basis-full">
         <h2 class="h2 desk-only">{{ $tx("Notes") }}</h2>
         <p v-if="draft.notes.trim()" class="dive-note">{{ draft.notes }}</p>
         <p v-else class="soft dive-note">{{ $tx("Nothing written for this dive.") }}</p>
       </section>
-      <section v-if="logbookLines.length || coordinates" class="stack card dive-facts">
+      <section v-if="logbookLines.length || coordinates" class="stack card flex-[1_1_270px] max-[700px]:basis-full">
         <h2 class="h2 desk-only">{{ $tx("Logbook") }}</h2>
         <dl class="kv">
           <template v-for="line in logbookLines" :key="line.label">
@@ -300,7 +304,7 @@ export default {
           </template>
         </dl>
       </section>
-      <section v-if="gasLines.length || gearLines.length" class="stack card dive-facts">
+      <section v-if="gasLines.length || gearLines.length" class="stack card flex-[1_1_270px] max-[700px]:basis-full">
         <h2 class="h2">{{ $tx("Gas and gear") }}</h2>
         <dl class="kv">
           <template v-for="line in gasLines" :key="line.key">
@@ -311,14 +315,18 @@ export default {
             <dt>{{ $tx(line.label) }}</dt>
             <dd>
               {{ line.value }}
-              <UBadge v-if="line.warning" class="gear-warning" color="error" variant="soft" icon="i-lucide-triangle-alert">
+              <UBadge v-if="line.warning" class="mt-1 flex w-fit" color="error" variant="soft" icon="i-lucide-triangle-alert">
                 {{ $tx(line.warning) }}
               </UBadge>
             </dd>
           </template>
         </dl>
       </section>
-      <nav v-if="older || newer" class="row phone-only dive-steps-phone" :aria-label="$tx('Other dives')">
+      <nav
+        v-if="older || newer"
+        class="phone-only flex basis-full items-center gap-2.5 *:flex-1 *:justify-center"
+        :aria-label="$tx('Other dives')"
+      >
         <UButton
           color="neutral"
           variant="outline"
@@ -344,24 +352,9 @@ export default {
   </article>
 </template>
 
-<style>
-.dive-words {
-  align-items: start;
-  gap: 16px;
-}
-
-.dive-words > .readings {
-  flex-basis: 100%;
-}
-
-.dive-notes {
-  flex: 2 1 340px;
-  min-width: 0;
-}
-
-.dive-facts {
-  flex: 1 1 270px;
-  min-width: 0;
+<style scoped>
+.dive-head .readings p {
+  min-width: 104px;
 }
 
 .dive-note {
@@ -372,60 +365,10 @@ export default {
   white-space: pre-line;
 }
 
-.gear-warning {
-  display: flex;
-  width: fit-content;
-  margin-top: 4px;
-}
-
-.dive-head .readings p {
-  min-width: 104px;
-}
-
-.dive-steps {
-  gap: 4px;
-  min-height: 32px;
-  margin-bottom: 4px;
-}
-
-.dive-actions {
-  gap: 8px;
-  margin-top: 14px;
-}
-
-.dive-phone-tools {
-  gap: 0;
-}
-
-.dive-steps-phone {
-  flex-basis: 100%;
-  flex-wrap: nowrap;
-  gap: 10px;
-}
-
-.dive-steps-phone > * {
-  flex: 1 1 0;
-  justify-content: center;
-}
-
 @media (max-width: 700px) {
-  .dive-steps {
-    min-height: 0;
-    margin-bottom: 0;
-  }
-
   .dive-head {
     padding-top: 0;
     padding-bottom: 4px;
-  }
-
-  .dive-words {
-    gap: 14px;
-  }
-
-  .dive-notes,
-  .dive-facts {
-    flex-basis: 100%;
   }
 
   .dive-note {
@@ -433,9 +376,9 @@ export default {
     line-height: 1.55;
   }
 
-  .dive .kv {
+  .kv {
     grid-template-columns: minmax(90px, max-content) minmax(0, 1fr);
-    gap: 5px 12px;
+    gap: 4px 12px;
   }
 }
 </style>

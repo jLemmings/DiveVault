@@ -75,7 +75,7 @@ export default {
 </script>
 
 <template>
-  <section class="stack card name-list">
+  <section class="stack card flex-[1_1_250px]">
     <h2 class="h2">{{ title }}</h2>
     <UFormField v-if="findable" :label="$tx('Find a name')"><UInput v-model="query" type="search" icon="i-lucide-search" /></UFormField>
     <p v-if="!entries.length && editingId !== 'new'" class="soft">{{ empty }}</p>
@@ -83,7 +83,7 @@ export default {
       <li v-for="entry in visible" :key="entry.id">
         <form v-if="editingId === entry.id" class="name-edit" @submit.prevent="submit">
           <UFormField :label="$tx('Name')"><UInput v-model="name" /></UFormField>
-          <span class="row name-actions">
+          <span class="flex flex-wrap items-center gap-x-4">
             <UButton size="sm" type="submit" :loading="saving">{{ $tx("Save") }}</UButton>
             <UButton size="sm" color="neutral" variant="ghost" :disabled="saving" @click="editingId = null">{{ $tx("Cancel") }}</UButton>
             <UButton size="sm" color="error" variant="ghost" icon="i-lucide-trash-2" :disabled="saving" @click="remove(entry)">{{
@@ -91,8 +91,8 @@ export default {
             }}</UButton>
           </span>
         </form>
-        <div v-else class="row between name-line">
-          <strong class="wrap-anywhere-text">{{ entry.name }}</strong>
+        <div v-else class="flex items-center justify-between gap-x-5 gap-y-3">
+          <span class="wrap-anywhere-text">{{ entry.name }}</span>
           <UButton
             size="sm"
             color="neutral"
@@ -109,7 +109,7 @@ export default {
       <li v-if="editingId === 'new'" key="new">
         <form class="name-edit" @submit.prevent="submit">
           <UFormField :label="$tx('Name')"><UInput v-model="name" /></UFormField>
-          <span class="row name-actions">
+          <span class="flex flex-wrap items-center gap-x-4">
             <UButton size="sm" type="submit" :loading="saving">{{ $tx("Save") }}</UButton>
             <UButton size="sm" color="neutral" variant="ghost" :disabled="saving" @click="editingId = null">{{ $tx("Cancel") }}</UButton>
           </span>
@@ -130,18 +130,3 @@ export default {
     </UButton>
   </section>
 </template>
-
-<style>
-.name-list {
-  flex: 1 1 250px;
-  min-width: 0;
-}
-
-.name-line {
-  flex-wrap: nowrap;
-}
-
-.name-actions {
-  gap: 0 18px;
-}
-</style>

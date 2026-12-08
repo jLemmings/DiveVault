@@ -73,8 +73,9 @@ export default {
     changed() {
       return Boolean(this.selected) && JSON.stringify(this.draft) !== JSON.stringify(draftOf(this.selected));
     },
+    // Only a site being edited can be moved on the chart; otherwise a stray drag while panning would move it.
     chartDraft() {
-      if (!this.selected?.name || !this.loaded) return null;
+      if (!this.selected?.name || !this.loaded || !this.editing) return null;
       const lat = numericCoordinate(this.draft.latitude);
       const lon = numericCoordinate(this.draft.longitude);
       return { key: this.selectedKey, name: this.draft.name, coordinates: validCoordinates(lat, lon) ? { lat, lon } : null };
@@ -134,10 +135,9 @@ export default {
       this.status = "";
       this.error = "";
     },
-    // Dragging or clicking the marker starts an edit, so the new position can be saved or cancelled.
+    // Only reached while editing: the new position waits in the draft until it is saved or cancelled.
     movePin({ lat, lon }) {
       this.draft = { ...this.draft, latitude: String(lat), longitude: String(lon) };
-      this.editing = true;
     },
     startEditing() {
       this.status = "";
@@ -287,8 +287,8 @@ export default {
         </div>
 
         <p v-if="!selected" class="big">{{ $tx("No sites yet. Add one, or name the site when you log a dive.") }}</p>
-        <form v-else class="stack card site-card" @submit.prevent="save">
-          <div class="row between site-name">
+        <form v-else class="stack card" @submit.prevent="save">
+          <div class="row between -mb-2">
             <h2 class="h2 site act wrap-anywhere-text">{{ selected.name || $tx("No site") }}</h2>
             <UButton
               v-if="loaded && selected.name && !editing"
@@ -334,8 +334,8 @@ export default {
                   : $tx("You can also click the chart to place it.")
               }}
             </p>
-            <div class="row between site-actions">
-              <span class="row site-actions">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="flex flex-wrap items-center gap-2">
                 <UButton type="submit" :loading="saving">{{ saving ? $tx("Saving…") : $tx("Save site") }}</UButton>
                 <UButton color="neutral" variant="ghost" :disabled="saving" @click="cancelEditing">{{ $tx("Cancel") }}</UButton>
               </span>
@@ -350,17 +350,19 @@ export default {
           <UFormField :label="$tx('Find a saved site')"
             ><UInput v-model="query" type="search" icon="i-lucide-search" :placeholder="$tx('Name, location or country')"
           /></UFormField>
-          <ul class="site-list">
+          <ul class="flex flex-col gap-0.5">
             <li v-for="site in listed" :key="site.key">
               <UButton
                 block
                 color="neutral"
                 :variant="site.key === selectedKey ? 'soft' : 'ghost'"
-                class="site-line"
+                class="min-h-11 justify-between text-left"
                 :aria-current="site.key === selectedKey ? 'true' : undefined"
                 @click="pick(site.key)"
               >
-                <span class="site big" :class="{ act: site.key === selectedKey }">{{ site.name || $tx("No site") }}</span>
+                <span class="site wrap-anywhere-text text-[18px]" :class="{ act: site.key === selectedKey }">{{
+                  site.name || $tx("No site")
+                }}</span>
                 <UBadge :color="site.coordinates ? 'neutral' : 'warning'" variant="soft">
                   {{
                     site.coordinates
@@ -389,27 +391,7 @@ export default {
   </section>
 </template>
 
-<style>
-.sites-side {
-  flex-basis: 420px;
-  border-left: 1px solid var(--line);
-  background: var(--surface-2);
-}
-
-.site-card {
-  gap: 16px;
-}
-
-.site-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.app .danger-text {
-  color: var(--warn);
-}
-
+<style scoped>
 .sites-layout {
   min-height: calc(100vh - 110px);
 }
@@ -418,26 +400,10 @@ export default {
   min-height: 480px;
 }
 
-.site-name {
-  margin-bottom: -8px;
-}
-
-.site-actions {
-  gap: 8px;
-}
-
-.site-line {
-  justify-content: space-between;
-  min-height: 44px;
-  text-align: left;
-}
-
-.site-line .big {
-  font-size: 18px;
-}
-
-.site-line .site {
-  overflow-wrap: anywhere;
+.sites-side {
+  flex-basis: 420px;
+  border-left: 1px solid var(--line);
+  background: var(--surface-2);
 }
 
 @media (max-width: 700px) {
@@ -445,13 +411,13 @@ export default {
     display: block;
   }
 
+  .sites-layout > .site-chart {
+    min-height: 340px;
+  }
+
   .sites-side {
     border-top: 1px solid var(--line);
     border-left: 0;
-  }
-
-  .sites-layout > .site-chart {
-    min-height: 340px;
   }
 }
 </style>

@@ -43,7 +43,7 @@ export default {
 </script>
 
 <template>
-  <div class="dive-fields">
+  <div class="grid grid-cols-4 items-start gap-4 max-[1100px]:grid-cols-2">
     <slot name="before"></slot>
     <suggest-field
       :model-value="draft.buddy"
@@ -106,28 +106,3 @@ export default {
     <slot name="after"></slot>
   </div>
 </template>
-
-<style>
-.dive-fields {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  align-items: start;
-  gap: 14px 18px;
-}
-
-.dive-fields > .span-two {
-  grid-column: span 2;
-  min-width: 0;
-}
-
-.dive-fields > .span-all {
-  grid-column: 1 / -1;
-  min-width: 0;
-}
-
-@media (max-width: 1100px) {
-  .dive-fields {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-</style>

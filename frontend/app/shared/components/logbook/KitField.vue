@@ -60,19 +60,10 @@ export default {
       <USelect :model-value="answer" :items="answers" @update:model-value="answerWith" />
     </UFormField>
     <kit-list v-if="answer === 'choose'" :equipment="equipment" :selected="selected" :date="date" @change="$emit('change', $event)" />
-    <div v-else-if="warnings.length" class="kit-warnings">
+    <div v-else-if="warnings.length" class="flex flex-wrap gap-2 pt-2">
       <UBadge v-for="warning in warnings" :key="warning.id" color="error" variant="soft" icon="i-lucide-triangle-alert">
         {{ warning.title }}: {{ $tx(warning.text) }}
       </UBadge>
     </div>
   </div>
 </template>
-
-<style>
-.kit-warnings {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding-top: 8px;
-}
-</style>

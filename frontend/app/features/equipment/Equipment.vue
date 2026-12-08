@@ -172,11 +172,11 @@ export default {
 </script>
 
 <template>
-  <section class="page gear">
+  <section class="page">
     <div class="topside">
       <div>
         <h1 class="h1">{{ heading }}</h1>
-        <p class="soft big">{{ $tx("Everything you dive with, and when it is next due for service.") }}</p>
+        <p class="soft big">{{ $tx("Everything you dive with, and when it is next due for service") }}</p>
       </div>
       <UButton :disabled="!loaded" icon="i-lucide-plus" size="lg" @click="editing = { item: null }">{{ $tx("Add gear") }}</UButton>
     </div>
@@ -196,8 +196,8 @@ export default {
     </div>
 
     <template v-else>
-      <div class="pad gear-overview">
-        <div class="tiles gear-summary">
+      <div class="pad gear-overview flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
+        <div class="tiles max-w-[640px] flex-[1_1_420px]">
           <div v-for="tile in summary" :key="tile.key" class="tile">
             <strong class="tile-value" :class="{ warn: tile.warn && tile.value !== '0' }">{{ tile.value }}</strong>
             <span class="tile-label"
@@ -205,7 +205,7 @@ export default {
             >
           </div>
         </div>
-        <UFormField class="kit-search" :label="$tx('Find gear')"
+        <UFormField class="w-[300px] max-[700px]:w-full" :label="$tx('Find gear')"
           ><UInput v-model="query" type="search" icon="i-lucide-search" :placeholder="$tx('Name, brand or serial')"
         /></UFormField>
       </div>
@@ -222,28 +222,32 @@ export default {
         :aria-labelledby="`gear-${group.key}`"
       >
         <h2 :id="`gear-${group.key}`" class="h2">
-          {{ group.title }} <span class="soft group-count">{{ group.rows.length }}</span>
+          {{ group.title }} <span class="soft font-medium font-stretch-[78%]">{{ group.rows.length }}</span>
         </h2>
-        <ul class="gear-grid">
-          <li v-for="row in group.rows" :key="row.id" class="card gear-card" :class="{ overdue: row.overdue }">
-            <div class="gear-top">
-              <svg class="gear-mark" viewBox="-46 -10 92 80" aria-hidden="true">
+        <ul class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4 max-[700px]:grid-cols-1">
+          <li v-for="row in group.rows" :key="row.id" class="card gear-card flex flex-col gap-4" :class="{ overdue: row.overdue }">
+            <div class="flex items-start gap-4">
+              <svg
+                class="size-[52px] flex-none rounded-(--dv-radius) bg-(--w-bg) fill-(--w-act) p-2"
+                viewBox="-46 -10 92 80"
+                aria-hidden="true"
+              >
                 <path :d="row.drawing.d" fill-rule="evenodd" :transform="`translate(0 ${(60 - row.drawing.height) / 2})`" />
               </svg>
               <div class="grow">
-                <h3 class="h3 gear-name">{{ row.title }}</h3>
-                <p class="soft small gear-meta">
+                <h3 class="h3 wrap-anywhere-text">{{ row.title }}</h3>
+                <p class="soft small mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span>{{ [row.kind ? $tx(row.kind) : "", row.item.serial].filter(Boolean).join(", ") || "–" }}</span>
-                  <UBadge v-if="row.usual" color="primary" variant="soft" size="sm" icon="i-lucide-check">{{
-                    $tx("On every dive")
-                  }}</UBadge>
+                  <span v-if="row.usual" class="before:mr-2 before:content-['·']">{{ $tx("On every dive") }}</span>
                 </p>
               </div>
             </div>
 
-            <div class="gear-service">
-              <div class="row between gear-status">
-                <strong :class="{ warn: row.overdue }">{{ row.note.charAt(0).toUpperCase() + row.note.slice(1) }}</strong>
+            <div class="flex flex-col gap-2">
+              <div class="row between">
+                <strong class="font-[560]" :class="{ warn: row.overdue }">{{
+                  row.note.charAt(0).toUpperCase() + row.note.slice(1)
+                }}</strong>
                 <span class="soft small">{{ dueLabel(row) }}</span>
               </div>
               <UProgress
@@ -262,7 +266,7 @@ export default {
               <dd :class="{ soft: row.service.status === 'untracked' }">{{ everyLabel(row) }}</dd>
             </dl>
 
-            <div class="row gear-actions">
+            <div class="mt-auto flex flex-wrap items-center gap-2">
               <UButton
                 v-if="row.service.status !== 'untracked'"
                 color="neutral"
@@ -303,104 +307,22 @@ export default {
   </section>
 </template>
 
-<style>
+<style scoped>
 .gear-overview {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
-  gap: 20px 32px;
   padding-top: 0;
 }
 
-.gear-summary {
-  flex: 1 1 420px;
-  max-width: 640px;
-}
-
-.kit-search {
-  width: 300px;
-}
-
 .gear-group {
-  gap: 16px;
   padding-top: 12px;
 }
 
-.group-count {
-  font-stretch: 78%;
-  font-weight: 500;
-}
-
-.gear-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 16px;
-}
-
 .gear-card {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
   padding: 20px;
-}
-
-/* Overdue gear is marked on its edge, as overdue rows were. */
-.gear-card.overdue {
-  border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
-  box-shadow: inset 3px 0 var(--warn);
-}
-
-.gear-top {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-}
-
-.app .gear-mark {
-  flex: none;
-  width: 52px;
-  height: 52px;
-  padding: 8px;
-  border-radius: var(--dv-radius);
-  background: var(--w-bg);
-  fill: var(--w-act);
-}
-
-.gear-card.overdue .gear-mark {
-  fill: var(--w-warn);
-}
-
-.gear-name {
-  overflow-wrap: anywhere;
-}
-
-.gear-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  margin-top: 2px;
-}
-
-.gear-service {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.gear-status strong {
-  font-weight: 650;
 }
 
 .gear-facts {
   gap: 4px 16px;
   font-size: 14px;
-}
-
-.gear-actions {
-  gap: 8px;
-  margin-top: auto;
 }
 
 .gear-empty {
@@ -409,15 +331,5 @@ export default {
   gap: 10px;
   margin: 0;
   padding: 32px;
-}
-
-@media (max-width: 700px) {
-  .kit-search {
-    width: 100%;
-  }
-
-  .gear-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 </style>

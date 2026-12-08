@@ -35,7 +35,13 @@ export default {
     :description="request.body || undefined"
     :close="{ color: 'neutral', variant: 'ghost', 'aria-label': $tx('Close') }"
     :content="{ onOpenAutoFocus: focusCancel, role: 'alertdialog' }"
-    :ui="{ content: ['sheet', 'sm:max-w-md'], header: 'sheet-head', title: 'h2', description: 'soft', footer: 'confirm-foot' }"
+    :ui="{
+      content: ['sheet', 'sm:max-w-md'],
+      header: 'sheet-head',
+      title: 'h2',
+      description: 'soft',
+      footer: 'flex-wrap justify-end gap-2'
+    }"
     @update:open="openChanged"
   >
     <template #footer>
@@ -44,12 +50,3 @@ export default {
     </template>
   </UModal>
 </template>
-
-<style>
-.confirm-foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-}
-</style>

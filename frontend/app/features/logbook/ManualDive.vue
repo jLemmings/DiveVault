@@ -104,7 +104,7 @@ export default {
 
 <template>
   <form
-    class="page manual"
+    class="page"
     :class="`step-${step}`"
     novalidate
     @submit.prevent="submit"
@@ -116,15 +116,15 @@ export default {
       <UButton variant="link" @click="$emit('cancel')">{{ $tx("Cancel") }}</UButton>
     </header>
     <div class="topside manual-top">
-      <div class="desk-only manual-title">
+      <div class="desk-only flex-[1_1_320px]">
         <div>
           <h1 class="h1">{{ $tx("Log a dive") }}</h1>
-          <p class="soft big">{{ $tx("Fill it in the way you dived it: in, down, and up.") }}</p>
+          <p class="soft big">{{ $tx("Fill it in the way you dived it: in, down, and up") }}</p>
         </div>
       </div>
       <site-field
         v-if="!isPhone || step === 1"
-        class="manual-site"
+        class="max-w-[440px] flex-[1_1_280px] max-[700px]:max-w-none max-[700px]:flex-none"
         :model-value="draft.site"
         :label="$tx('Dive site, required')"
         :placeholder="isPhone ? $tx('Choose or type a site') : $tx('Choose a saved site or type a new one')"
@@ -133,7 +133,7 @@ export default {
         :search-location="searchLocation"
         @update:model-value="change('site', $event)"
       />
-      <div class="manual-when">
+      <div class="manual-when grid grid-cols-[minmax(0,160px)_minmax(0,132px)] gap-x-6 gap-y-4 max-[700px]:grid-cols-2 max-[700px]:gap-4">
         <UFormField :label="$tx('Date')"
           ><UInput type="date" :model-value="draft.date" @update:model-value="change('date', $event)"
         /></UFormField>
@@ -155,7 +155,7 @@ export default {
       </svg>
       <fieldset class="leg leg-in">
         <legend class="h2">{{ $tx("Going in") }}</legend>
-        <div class="leg-fields">
+        <div class="leg-fields max-[700px]:grid-cols-2 max-[700px]:items-end">
           <UFormField :label="isPhone ? $tx('Tank, litres') : $tx('Tank size, litres')">
             <USelect
               :model-value="draft.tankVolumeL === '' ? 'none' : String(draft.tankVolumeL)"
@@ -178,7 +178,7 @@ export default {
       </fieldset>
       <fieldset class="leg leg-bottom">
         <legend class="h2">{{ $tx("At the bottom") }}</legend>
-        <div class="leg-fields">
+        <div class="leg-fields grid-cols-2 items-end">
           <UFormField :label="isPhone ? $tx('Max depth, m') : $tx('Max depth, metres')"
             ><UInput type="number" min="0" step="0.1" :model-value="draft.maxDepthM" @update:model-value="change('maxDepthM', $event)"
           /></UFormField>
@@ -189,7 +189,7 @@ export default {
       </fieldset>
       <fieldset class="leg leg-up">
         <legend class="h2">{{ $tx("Coming up") }}</legend>
-        <div class="leg-fields">
+        <div class="leg-fields max-[700px]:grid-cols-2 max-[700px]:items-end">
           <UFormField :label="isPhone ? $tx('Minutes') : $tx('Time underwater, minutes')"
             ><UInput
               type="number"
@@ -210,7 +210,7 @@ export default {
       </fieldset>
     </div>
 
-    <div class="cols pad manual-words">
+    <div class="cols pad manual-words items-start gap-5">
       <section class="main stack card manual-about">
         <h2 class="h2">{{ $tx("About the dive") }}</h2>
         <dive-fields :draft="draft" manual :required="requiredFields" :buddies="buddies" :guides="guides" @change="change" />
@@ -232,37 +232,25 @@ export default {
       <ul v-if="attempted && stepIssues.length" class="warn" role="alert">
         <li v-for="issue in stepIssues" :key="issue.text">{{ issue.text }}</li>
       </ul>
-      <div class="row">
-        <UButton type="submit" size="lg" :disabled="creating">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <UButton type="submit" size="lg" class="max-[700px]:flex-1 max-[700px]:justify-center" :disabled="creating">
           <template v-if="creating">{{ $tx("Saving…") }}</template>
           <template v-else-if="isPhone && step === 1">{{ $tx("Next: people and notes") }}</template>
           <template v-else>{{ $tx("Add to logbook") }}</template>
         </UButton>
         <UButton color="neutral" variant="ghost" size="lg" @click="$emit('cancel')" class="desk-only">{{ $tx("Cancel") }}</UButton>
-        <span class="soft small desk-only" aria-hidden="true">{{ $tx("{keys} saves", { keys }) }}</span>
+        <span class="soft small desk-only save-keys" aria-hidden="true"
+          ><UKbd v-for="key in keys.split(/[+ ]/)" :key="key" :value="key" size="sm" />{{ $tx("saves") }}</span
+        >
       </div>
     </div>
   </form>
 </template>
 
-<style>
+<style scoped>
+/* A dive drawn the way it went: going in, the bottom, coming up, each leg a panel in the water. */
 .manual-top {
   align-items: flex-start;
-}
-
-.manual-title {
-  flex: 1 1 320px;
-}
-
-.manual-site {
-  flex: 1 1 280px;
-  max-width: 440px;
-}
-
-.manual-when {
-  display: grid;
-  grid-template-columns: minmax(0, 160px) minmax(0, 132px);
-  gap: 14px 24px;
 }
 
 .descent {
@@ -271,7 +259,7 @@ export default {
   flex: none;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 14px 24px;
+  gap: 16px 24px;
   min-height: 300px;
   margin: 0 var(--gutter);
   padding: 24px;
@@ -279,7 +267,7 @@ export default {
   border-radius: var(--dv-radius-water);
 }
 
-.app .descent-water {
+.descent-water {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -308,22 +296,12 @@ export default {
 .leg-fields {
   display: grid;
   clear: both;
-  gap: 14px 18px;
+  gap: 16px;
 }
 
 .leg-bottom {
   flex-basis: 300px;
-  margin-top: 96px !important;
-}
-
-.leg-bottom .leg-fields {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: end;
-}
-
-.manual-words {
-  align-items: start;
-  gap: 20px;
+  margin-top: 96px;
 }
 
 .manual-end {
@@ -335,33 +313,20 @@ export default {
   padding-bottom: 40px;
 }
 
-.manual-actions > .row {
-  gap: 10px 14px;
-}
-
 @media (max-width: 1000px) {
   .descent-water path {
     display: none;
   }
 }
 
+/* On a phone the form is two steps, and the legs stack as plain bands of water. */
 @media (max-width: 700px) {
-  .manual-site {
-    flex: none;
-    max-width: none;
-  }
-
   .manual-top {
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    padding-top: 6px;
-    padding-bottom: 6px;
-  }
-
-  .manual-when {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px 18px;
+    padding-top: 8px;
+    padding-bottom: 8px;
   }
 
   .descent {
@@ -377,8 +342,8 @@ export default {
   .leg {
     display: flow-root;
     width: 100%;
-    margin-top: 0 !important;
-    padding: 16px var(--gutter) 18px !important;
+    margin-top: 0;
+    padding: 16px var(--gutter);
     border: 0;
     border-radius: 0;
     box-shadow: none;
@@ -387,17 +352,8 @@ export default {
   }
 
   .leg legend {
-    float: left;
-    width: 100%;
-    padding-bottom: 6px;
+    padding-bottom: 8px;
     font-size: 19px;
-    font-weight: 700;
-  }
-
-  .leg-fields {
-    clear: both;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: end;
   }
 
   .leg-in {
@@ -413,16 +369,13 @@ export default {
   }
 
   .step-1 .manual-about,
+  .step-1 .manual-words,
   .step-2 .descent,
   .step-2 .manual-when {
     display: none;
   }
 
-  .step-1 .manual-words {
-    display: none;
-  }
-
-  /* On a phone the next step, or saving, stays in reach at the foot of the screen. */
+  /* The next step, or saving, stays in reach at the foot of the screen. */
   .manual-actions {
     position: sticky;
     z-index: 5;
@@ -432,11 +385,6 @@ export default {
     padding-bottom: calc(12px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
     background: var(--deep);
-  }
-
-  .manual-actions [data-slot="base"][type="submit"] {
-    flex: 1;
-    justify-content: center;
   }
 }
 </style>

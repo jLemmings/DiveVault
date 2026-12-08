@@ -32,7 +32,7 @@ export default {
 </script>
 
 <template>
-  <div class="kit-list">
+  <div class="flex flex-col gap-2.5 pt-2.5">
     <UCheckbox
       v-for="entry in items"
       :key="entry.id"
@@ -45,12 +45,3 @@ export default {
     <p v-if="!items.length" class="soft">{{ $tx("Gear you add under Gear can be ticked here.") }}</p>
   </div>
 </template>
-
-<style>
-.kit-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-top: 10px;
-}
-</style>

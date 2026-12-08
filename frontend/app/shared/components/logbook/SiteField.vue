@@ -72,19 +72,19 @@ export default {
       :need="!modelValue.trim()"
       @update:model-value="update"
     />
-    <div v-if="showRow" class="row site-answers">
-      <span v-if="recent.length" class="soft">{{ $tx("Dived recently:") }}</span>
+    <div v-if="showRow" class="flex flex-wrap items-center gap-x-2.5 gap-y-2 pt-2.5">
+      <span v-if="recent.length" class="soft">{{ $tx("Dived recently") }}</span>
       <UButton
         v-for="site in recent"
         :key="site.name"
         color="neutral"
         variant="outline"
-        class="recent-site"
+        class="min-h-10 gap-2"
         :aria-label="$tx('{site}, last dived {date}', { site: site.name, date: site.last })"
         @click="update(site.name)"
       >
-        <span class="site">{{ site.name }}</span>
-        <span class="soft">{{ site.last }}</span>
+        <span class="site big">{{ site.name }}</span>
+        <span class="soft small">{{ site.last }}</span>
       </UButton>
       <UButton v-if="unsaved" size="sm" variant="link" icon="i-lucide-plus" @click="adding = true">{{ $tx("Save as a new site") }}</UButton>
       <p v-if="added" role="status">{{ $tx("{site} added to your sites.", { site: added }) }}</p>
@@ -99,24 +99,3 @@ export default {
     />
   </div>
 </template>
-
-<style>
-.site-answers {
-  gap: 8px 10px;
-  padding-top: 10px;
-}
-
-.recent-site {
-  gap: 8px;
-  min-height: 40px;
-}
-
-.recent-site .site {
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.recent-site .soft {
-  font-size: 13px;
-}
-</style>

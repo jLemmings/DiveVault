@@ -72,7 +72,7 @@ export default {
     <tide-line />
     <chart-note :status="status" :error="error" />
     <depth-profile :dive="dive" compact />
-    <form class="cols pad logbook-edit" @submit.prevent="$emit('save')">
+    <form class="cols pad gap-x-14 gap-y-6" @submit.prevent="$emit('save')">
       <section class="main stack">
         <site-field
           :model-value="draft.site"
@@ -120,11 +120,8 @@ export default {
   </section>
 </template>
 
-<style>
-.logbook-edit {
-  gap: 22px 56px;
-}
-
+<style scoped>
+/* Narrower than a usual side column: it holds only the gear and a note. */
 .edit-side {
   flex-basis: 260px;
 }

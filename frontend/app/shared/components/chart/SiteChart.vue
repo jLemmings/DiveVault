@@ -5,9 +5,19 @@ import { escapeHtml } from "~/shared/utils/dive-map.js";
 import { metres } from "~/shared/utils/format.js";
 
 const LABEL_GAP = 9;
+// Labels keep this much clear water between them and anything else on the chart, so names never run together.
+const CLEARANCE = 4;
+// The marker box is 32 px square, anchored on its centre; the chosen one has a 3 px ring, which shifts its inner origin.
+const MARKER_HALF = 16;
+const RING = 3;
 
 function overlaps(first, second) {
-  return first.left < second.right && first.right > second.left && first.top < second.bottom && first.bottom > second.top;
+  return (
+    first.left < second.right + CLEARANCE &&
+    first.right > second.left - CLEARANCE &&
+    first.top < second.bottom + CLEARANCE &&
+    first.bottom > second.top - CLEARANCE
+  );
 }
 
 // Sites drawn as soundings: the deepest dive at each, written out in metres so nobody has to know chart notation.
@@ -16,7 +26,7 @@ export default {
   props: {
     sites: { type: Array, required: true },
     selectedKey: { type: String, default: "" },
-    // The site being edited: its marker can be dragged, or clicked into place if it has none.
+    // The site being edited, and only while it is: its marker can be dragged, or clicked into place if it has none.
     draft: { type: Object, default: null }
   },
   emits: ["select", "move"],
@@ -160,7 +170,7 @@ export default {
       if (!this.map || !this.drawn) return;
       const points = this.drawn.map(({ site }) => this.map.latLngToContainerPoint([site.coordinates.lat, site.coordinates.lon]));
       const taken = points.map((point, index) => {
-        const radius = this.drawn[index].selected ? 15 : 6;
+        const radius = this.drawn[index].selected ? MARKER_HALF : 6;
         return { left: point.x - radius, right: point.x + radius, top: point.y - radius, bottom: point.y + radius };
       });
       const order = this.drawn
@@ -172,19 +182,26 @@ export default {
         const { x, y } = points[index];
         const width = words.offsetWidth || 110;
         const height = words.offsetHeight || 42;
-        const gap = selected ? 15 : LABEL_GAP;
+        const gap = selected ? MARKER_HALF + 4 : LABEL_GAP;
+        const reach = selected ? MARKER_HALF + 4 : LABEL_GAP;
         const places = [
           { side: "east", left: x + gap, top: y - 14 },
           { side: "west", left: x - gap - width, top: y - 14 },
-          { side: "southeast", left: x + 4, top: y + LABEL_GAP },
-          { side: "northeast", left: x + 4, top: y - LABEL_GAP - height },
-          { side: "south", left: x - width / 2, top: y + LABEL_GAP },
-          { side: "north", left: x - width / 2, top: y - LABEL_GAP - height }
+          { side: "southeast", left: x + 4, top: y + reach },
+          { side: "northeast", left: x + 4, top: y - reach - height },
+          { side: "south", left: x - width / 2, top: y + reach },
+          { side: "north", left: x - width / 2, top: y - reach - height }
         ].map((place) => ({ ...place, right: place.left + width, bottom: place.top + height }));
+        // Its own marker is cleared by the gap above, so only the other markers and the labels already placed count.
         const free = places.find((place) => !taken.some((box, other) => other !== index && overlaps(place, box)));
         const chosen = free || (selected ? places[0] : null);
         words.dataset.side = chosen?.side || "none";
-        if (chosen) taken.push(chosen);
+        if (!chosen) continue;
+        taken.push(chosen);
+        // The words are drawn exactly where they were measured to fit, relative to the marker's inner corner.
+        const origin = MARKER_HALF - (selected ? RING : 0);
+        words.style.left = `${chosen.left - x + origin}px`;
+        words.style.top = `${chosen.top - y + origin}px`;
       }
     },
     move(position) {
@@ -197,68 +214,61 @@ export default {
 </script>
 
 <template>
-  <figure class="site-chart" :aria-label="$tx('Chart of your dive sites')">
-    <div ref="canvas" class="site-chart-sea"></div>
+  <figure class="site-chart relative isolate flex flex-col overflow-hidden" :aria-label="$tx('Chart of your dive sites')">
+    <div ref="canvas" class="site-chart-sea min-h-[480px] flex-1 max-[700px]:min-h-[340px]"></div>
     <p v-if="failed" class="note bad" role="alert">{{ $tx("The chart could not be loaded.") }}</p>
-    <figcaption>{{ $tx("Soundings are your deepest dive at each site, in metres.") }}</figcaption>
+    <figcaption
+      class="pointer-events-none absolute bottom-[22px] left-4 z-[800] max-w-[calc(100%-32px)] bg-(--deep) px-2 py-0.5 text-[15px] text-(--soft)"
+    >
+      {{ $tx("Soundings are your deepest dive at each site, in metres") }}
+    </figcaption>
   </figure>
 </template>
 
-<style>
-.site-chart {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.site-chart-sea {
-  flex: 1;
-  min-height: 480px;
-}
-
-.app .site-chart-sea.leaflet-container {
+<style scoped>
+/* Leaflet draws everything below the sea itself, so those rules reach in with :deep. */
+.site-chart-sea.leaflet-container {
   background: var(--deep);
   color: var(--ink);
   font-family: var(--font-display);
 }
 
-.app .site-chart-sea svg,
-.app .site-chart-sea img,
-.app .site-chart-sea canvas {
+.site-chart-sea :deep(:is(svg, img, canvas)) {
   max-width: none;
 }
 
-.site-chart figcaption {
-  position: absolute;
-  z-index: 800;
-  bottom: 22px;
-  left: 16px;
-  max-width: calc(100% - 32px);
-  padding: 2px 6px;
-  background: var(--deep);
-  color: var(--soft);
-  font-size: 15px;
-  pointer-events: none;
-}
-
-.site-chart-places {
+.site-chart :deep(.site-chart-places) {
   filter: grayscale(1);
   opacity: 0.8;
 }
 
-:root[data-theme="dark"] .site-chart-places {
+:root[data-theme="dark"] .site-chart :deep(.site-chart-places) {
   filter: grayscale(1) invert(1);
   opacity: 0.65;
 }
 
-.sounding-icon {
+.site-chart :deep(.leaflet-bar a) {
+  width: 44px;
+  height: 44px;
+  border-color: var(--rule);
+  background: var(--deep);
+  color: var(--act);
+  line-height: 44px;
+}
+
+.site-chart :deep(.leaflet-control-attribution) {
+  background: var(--deep);
+  color: var(--soft);
+  font-size: 11px;
+}
+
+/* The soundings: one marker per site, drawn from markerHtml. */
+.site-chart :deep(.sounding-icon) {
   border: 0;
   background: none;
 }
 
-.sounding {
+.site-chart :deep(.sounding) {
   position: relative;
   display: block;
   width: 32px;
@@ -266,7 +276,7 @@ export default {
   color: var(--ink);
 }
 
-.sounding-dot {
+.site-chart :deep(.sounding-dot) {
   position: absolute;
   top: 11px;
   left: 11px;
@@ -276,20 +286,20 @@ export default {
   background: currentColor;
 }
 
-.sounding.chosen {
+.site-chart :deep(.sounding.chosen) {
   border: 3px solid var(--act);
   border-radius: 50%;
   color: var(--act);
 }
 
-.sounding.chosen .sounding-dot {
+.site-chart :deep(.sounding.chosen .sounding-dot) {
   top: 7px;
   left: 7px;
   width: 12px;
   height: 12px;
 }
 
-.sounding-words {
+.site-chart :deep(.sounding-words) {
   position: absolute;
   top: 2px;
   left: 25px;
@@ -299,76 +309,36 @@ export default {
   max-width: 180px;
   line-height: 1.05;
   font-size: 17px;
+  /* A halo in the chart's own colour keeps the names apart from the town names printed on the base map. */
+  text-shadow:
+    0 0 2px var(--deep),
+    0 0 2px var(--deep),
+    0 0 4px var(--deep);
 }
 
-.sounding.chosen .sounding-words {
-  left: 31px;
+.site-chart :deep(.sounding.chosen .sounding-words) {
   font-size: 21px;
 }
 
-.sounding-words i {
-  font-weight: 700;
+.site-chart :deep(.sounding-words i) {
+  font-weight: 500;
 }
 
-.sounding-words b {
+.site-chart :deep(.sounding-words b) {
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 600;
 }
 
-.sounding .sounding-words[data-side="west"] {
-  right: 25px;
-  left: auto;
+/* Where a label sits is set in placeLabels; the side only decides how its two lines align. */
+.site-chart :deep(.sounding-words[data-side="west"]) {
   align-items: flex-end;
 }
 
-.sounding .sounding-words[data-side="southeast"] {
-  top: 25px;
-  left: 20px;
-}
-
-.sounding .sounding-words[data-side="northeast"] {
-  top: auto;
-  bottom: 25px;
-  left: 20px;
-}
-
-.sounding .sounding-words[data-side="south"] {
-  top: 25px;
-  left: 50%;
+.site-chart :deep(.sounding-words:is([data-side="south"], [data-side="north"])) {
   align-items: center;
-  transform: translateX(-50%);
 }
 
-.sounding .sounding-words[data-side="north"] {
-  top: auto;
-  bottom: 25px;
-  left: 50%;
-  align-items: center;
-  transform: translateX(-50%);
-}
-
-.sounding .sounding-words[data-side="none"] {
+.site-chart :deep(.sounding-words[data-side="none"]) {
   visibility: hidden;
-}
-
-.app .site-chart .leaflet-bar a {
-  width: 44px;
-  height: 44px;
-  border-color: var(--rule);
-  background: var(--deep);
-  color: var(--act);
-  line-height: 44px;
-}
-
-.app .site-chart .leaflet-control-attribution {
-  background: var(--deep);
-  color: var(--soft);
-  font-size: 11px;
-}
-
-@media (max-width: 700px) {
-  .site-chart-sea {
-    min-height: 340px;
-  }
 }
 </style>
