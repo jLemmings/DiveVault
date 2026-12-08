@@ -101,16 +101,9 @@ export default {
       v-for="page in pages"
       v-else
       :key="page.pageNumber"
-      class="pdf-page"
+      class="h-auto w-full"
       :src="page.image"
       :alt="$tx('Page {number}', { number: page.pageNumber })"
     />
   </div>
 </template>
-
-<style>
-.pdf-page {
-  width: 100%;
-  height: auto;
-}
-</style>

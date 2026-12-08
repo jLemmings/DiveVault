@@ -118,18 +118,18 @@ export default {
       const saved = importDraftSeed(dive);
       const missing = missingImportFields(this.draftFor(dive), this.requiredFields);
       const started = ["buddy", "guide", "notes", "weather_description"].some((key) => saved[key].trim());
-      if (!missing.length) return { text: this.$tx("Ready for the logbook"), urgent: false, color: "success" };
+      if (!missing.length) return { text: this.$tx("Ready for the logbook"), urgent: false, tone: "act" };
       if (missing[0].key === "site") {
         return {
           text: started ? this.$tx("Draft saved, needs a dive site") : this.$tx("Needs a dive site"),
           urgent: !started,
-          color: started ? "neutral" : "warning"
+          tone: started ? "soft" : "warn"
         };
       }
       return {
         text: this.$tx("Needs: {fields}", { fields: missing.map((field) => this.$tx(field.label)).join(", ") }),
         urgent: true,
-        color: "warning"
+        tone: "warn"
       };
     },
     change(key, value) {
@@ -151,21 +151,21 @@ export default {
         <UButton :to="paths.logbook" icon="i-lucide-book-open" size="lg">{{ $tx("Open the logbook") }}</UButton>
       </div>
       <chart-note :status="status" :error="error" />
-      <div class="pad caught-up">
-        <section class="caught-recent" :aria-labelledby="recent.length ? 'recent-heading' : undefined">
+      <div class="pad caught-up grid grid-cols-[minmax(0,1.4fr)_minmax(300px,1fr)] items-start gap-x-10 gap-y-6 max-[1024px]:grid-cols-1">
+        <section class="flex flex-col gap-4" :aria-labelledby="recent.length ? 'recent-heading' : undefined">
           <template v-if="recent.length">
             <h2 id="recent-heading" class="h2">{{ $tx("Recently added") }}</h2>
-            <ul class="arrivals">
+            <ul class="flex flex-col border-t border-(--line)">
               <li v-for="entry in recent" :key="entry.id">
-                <ULink raw class="arrival-line" :to="divePath(entry.id)">
-                  <profile-thumb :dive="entry" />
-                  <span class="grow">
-                    <span class="site arrival-site">{{ siteOf(entry) || $tx("No site") }}</span>
+                <ULink raw class="arrival" :to="divePath(entry.id)">
+                  <profile-thumb class="h-[67px] w-[88px]" :dive="entry" />
+                  <span class="grow flex flex-col gap-0.5">
+                    <span class="site text-[18px]">{{ siteOf(entry) || $tx("No site") }}</span>
                     <span class="soft"
                       >{{ dayMonth(entry.started_at) }}, {{ metres(maxDepthOf(entry)) }}, {{ minutes(entry.duration_seconds) }}</span
                     >
                   </span>
-                  <span class="soft small arrival-when">{{ arrivedOn(entry) }}</span>
+                  <span class="soft small flex-none max-[700px]:hidden">{{ arrivedOn(entry) }}</span>
                 </ULink>
               </li>
             </ul>
@@ -175,23 +175,31 @@ export default {
             <p class="soft">{{ $tx("Import a file or connect Dive Sync, and the dives appear here to be finished.") }}</p>
           </div>
         </section>
-        <section class="caught-sources" aria-labelledby="sources-heading">
+        <section class="flex flex-col gap-4" aria-labelledby="sources-heading">
           <h2 id="sources-heading" class="h2">{{ $tx("Bring in more dives") }}</h2>
-          <div class="card stack source">
-            <UIcon name="i-lucide-file-spreadsheet" class="source-icon" aria-hidden="true" />
-            <div>
+          <div class="card grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
+            <UIcon name="i-lucide-file-spreadsheet" class="row-span-2 size-[26px] text-(--act)" aria-hidden="true" />
+            <div class="col-start-2">
               <h3 class="h3">{{ $tx("From a file") }}</h3>
               <p class="soft">{{ $tx("CSV, or Subsurface as XML, SSRF, gzip or ZIP. You see a preview before anything is saved.") }}</p>
             </div>
-            <UButton class="self-start" :to="paths.importFile" icon="i-lucide-upload">{{ $tx("Import a file") }}</UButton>
+            <UButton class="col-start-2 mt-2 self-start justify-self-start" :to="paths.importFile" icon="i-lucide-upload">{{
+              $tx("Import a file")
+            }}</UButton>
           </div>
-          <div class="card stack source">
-            <UIcon name="i-lucide-monitor" class="source-icon" aria-hidden="true" />
-            <div>
+          <div class="card grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
+            <UIcon name="i-lucide-monitor" class="row-span-2 size-[26px] text-(--act)" aria-hidden="true" />
+            <div class="col-start-2">
               <h3 class="h3">{{ $tx("From your dive computer") }}</h3>
               <p class="soft">{{ $tx("Windows Dive Sync reads your computer and sends new dives here on its own.") }}</p>
             </div>
-            <UButton class="self-start" color="neutral" variant="outline" icon="i-lucide-refresh-cw" @click="$emit('refresh')">
+            <UButton
+              class="col-start-2 mt-2 self-start justify-self-start"
+              color="neutral"
+              variant="outline"
+              icon="i-lucide-refresh-cw"
+              @click="$emit('refresh')"
+            >
               {{ $tx("Check for new dives") }}
             </UButton>
           </div>
@@ -204,8 +212,8 @@ export default {
         <div>
           <h1 class="h1">{{ $tn(queue.length, "{count} dive waiting to surface", "{count} dives waiting to surface") }}</h1>
           <p class="soft big">
-            <template v-if="siteIsTheOnlyNeed">{{ $tx("Name the site and each one moves into your logbook.") }}</template>
-            <template v-else>{{ $tx("Fill in what's required and each one moves into your logbook.") }}</template>
+            <template v-if="siteIsTheOnlyNeed">{{ $tx("Name the site and each one moves into your logbook") }}</template>
+            <template v-else>{{ $tx("Fill in what's required and each one moves into your logbook") }}</template>
           </p>
         </div>
         <div class="row">
@@ -217,22 +225,22 @@ export default {
       </div>
       <chart-note :status="status" :error="error" />
 
-      <div class="cols fill import-work">
+      <div class="cols fill items-start gap-x-8 gap-y-6 px-(--gutter) pb-10 max-[700px]:pb-6">
         <aside class="side stack import-queue">
-          <div class="queue-progress">
+          <div class="flex flex-col gap-2">
             <p class="soft">
               {{ $tx("{ready} of {count} ready for the logbook", { ready: readyCount, count: queue.length }) }}
             </p>
             <UProgress :model-value="readyCount" :max="queue.length" size="sm" :aria-label="$tx('Ready for the logbook')" />
           </div>
-          <ul class="queue-list">
+          <ul class="flex flex-col gap-1">
             <li v-for="entry in queue" :key="entry.id">
               <ULink raw class="queue-dive" :to="importPath(entry.id)" :aria-current="entry === dive ? 'true' : undefined">
-                <profile-thumb :dive="entry" :now="entry === dive" />
-                <span class="grow queue-words">
-                  <span class="queue-day">{{ heading(entry) }}</span>
+                <profile-thumb class="h-[55px] w-[72px]" :dive="entry" :now="entry === dive" />
+                <span class="grow flex flex-col items-start gap-0.5">
+                  <span class="text-[15px] font-[560]">{{ heading(entry) }}</span>
                   <span class="soft small">{{ line(entry) }}</span>
-                  <UBadge class="queue-state" :color="state(entry).color" variant="soft" size="sm">{{ state(entry).text }}</UBadge>
+                  <span class="small mt-0.5" :class="state(entry).tone">{{ state(entry).text }}</span>
                 </span>
               </ULink>
             </li>
@@ -249,7 +257,13 @@ export default {
               <suggest-field v-model="sharedBuddy" :label="$tx('Buddy')" :options="buddyOptions" />
               <suggest-field v-model="sharedGuide" :label="$tx('Guide')" :options="guideOptions" />
             </div>
-            <UButton color="neutral" variant="outline" type="submit" :disabled="saving || !(sharedBuddy.trim() || sharedGuide.trim())">
+            <UButton
+              class="self-stretch"
+              color="neutral"
+              variant="outline"
+              type="submit"
+              :disabled="saving || !(sharedBuddy.trim() || sharedGuide.trim())"
+            >
               {{ $tx("Use for all {count} dives", { count: queue.length }) }}
             </UButton>
           </form>
@@ -257,7 +271,7 @@ export default {
 
         <section class="main stack import-dive">
           <UButton variant="link" :to="paths.imports" icon="i-lucide-chevron-left" class="import-back">{{ $tx("All imports") }}</UButton>
-          <header class="import-head">
+          <header class="flex flex-wrap items-end justify-between gap-x-7 gap-y-3">
             <div>
               <p class="soft small">{{ $tx("Dive {position} of {count}", { position, count: queue.length }) }}</p>
               <h2 class="h2 import-title">{{ heading(dive) }}, {{ time(dive) }}</h2>
@@ -292,7 +306,7 @@ export default {
                 <kit-field
                   v-if="equipmentEnabled"
                   :key="`kit-${dive.id}`"
-                  class="span-two"
+                  class="col-span-2 min-w-0"
                   :equipment="equipment"
                   :selected="draft.equipment_ids"
                   :usual="defaultEquipmentIds"
@@ -304,7 +318,7 @@ export default {
             <UFormField class="field" :class="{ need: notesNeeded }" :label="notesNeeded ? $tx('Notes, required') : $tx('Notes')"
               ><UTextarea :rows="2" autoresize :model-value="draft.notes" @update:model-value="change('notes', $event)"
             /></UFormField>
-            <div class="row import-actions">
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-3 pt-1">
               <UButton type="submit" size="lg" :disabled="saving">
                 <template v-if="saving">{{ $tx("Saving…") }}</template>
                 <template v-else-if="queue.length > 1">{{ $tx("Add to logbook, open next") }}</template>
@@ -313,9 +327,11 @@ export default {
               <UButton color="neutral" variant="outline" size="lg" :disabled="saving" @click="$emit('save', dive.id, false)">
                 {{ $tx("Save draft") }}
               </UButton>
-              <span class="soft small desk-only" aria-hidden="true">{{ $tx("{keys} saves", { keys }) }}</span>
+              <span class="soft small desk-only save-keys" aria-hidden="true"
+                ><UKbd v-for="key in keys.split(/[+ ]/)" :key="key" :value="key" size="sm" />{{ $tx("saves") }}</span
+              >
               <UButton
-                class="import-delete"
+                class="ml-auto max-[700px]:ml-0"
                 color="error"
                 variant="ghost"
                 :disabled="saving"
@@ -331,30 +347,13 @@ export default {
   </section>
 </template>
 
-<style>
+<style scoped>
 /* All caught up: what arrived last on the left, the ways in on the right. */
 .caught-up {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr);
-  align-items: start;
-  gap: 24px 40px;
   padding-top: 8px;
 }
 
-.caught-recent,
-.caught-sources {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.arrivals {
-  display: flex;
-  flex-direction: column;
-  border-top: 1px solid var(--line);
-}
-
-.arrival-line {
+.arrival {
   display: flex;
   align-items: center;
   gap: 16px;
@@ -364,92 +363,31 @@ export default {
   transition: background-color 120ms var(--ease);
 }
 
-.arrival-line:hover {
+.arrival:hover {
   background: var(--hover);
-}
-
-.arrival-line .thumb {
-  width: 88px;
-  height: 67px;
-}
-
-.arrival-line .grow {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.arrival-site {
-  font-size: 18px;
-  font-weight: 650;
-}
-
-.arrival-when {
-  flex: none;
 }
 
 .caught-water {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 8px;
   min-height: 260px;
   margin: 0;
   padding: 28px;
 }
 
-.source {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 6px 16px;
-}
-
-.source > :not(.source-icon) {
-  grid-column: 2;
-}
-
-.source > [data-slot="base"] {
-  justify-self: start;
-  margin-top: 6px;
-}
-
-.app .source-icon {
-  grid-row: span 2;
-  width: 26px;
-  height: 26px;
-  color: var(--act);
-}
-
 /* Something waiting: the queue down the left, the open dive and its form on the right. */
-.import-work {
-  align-items: flex-start;
-  gap: 24px 32px;
-  padding: 0 var(--gutter) 40px;
-}
-
 .import-queue {
   position: sticky;
   top: 84px;
   flex: 0 1 340px;
-  gap: 16px;
-}
-
-.queue-progress {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.queue-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
 }
 
 .queue-dive {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   padding: 8px;
   border: 1px solid transparent;
   border-radius: var(--dv-radius);
@@ -468,81 +406,29 @@ export default {
   box-shadow: var(--dv-shadow-sm);
 }
 
-.queue-dive .thumb {
-  width: 72px;
-  height: 55px;
-}
-
-.queue-words {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-}
-
-.queue-day {
-  font-size: 15px;
-  font-weight: 650;
-}
-
-.queue-state {
-  margin-top: 4px;
-}
-
 .same-people {
   gap: 12px;
   padding: 16px;
 }
 
-.same-people > [data-slot="base"] {
-  align-self: stretch;
-}
-
 .import-dive {
   flex: 1 1 560px;
-  gap: 18px;
 }
 
-.import-dive .drawing {
+.import-dive :deep(.drawing) {
   margin: 0;
-}
-
-.import-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
-  gap: 12px 28px;
 }
 
 .import-title {
   font-size: 26px;
 }
 
-.import-actions {
-  gap: 10px 14px;
-  padding-top: 4px;
-}
-
-.import-delete {
-  margin-left: auto;
-}
-
 .import-back {
-  display: none !important;
+  display: none;
 }
 
-@media (max-width: 1024px) {
-  .caught-up {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
+/* On a phone the queue and the open dive are two screens: picking a dive swaps one for the other. */
 @media (max-width: 700px) {
-  .import-work {
-    padding-bottom: 24px;
-  }
-
   .import-queue {
     position: static;
     flex-basis: 100%;
@@ -555,17 +441,9 @@ export default {
   }
 
   .imports.picked .import-back {
-    display: flex !important;
+    display: flex;
     align-self: flex-start;
     margin-left: -10px;
-  }
-
-  .import-delete {
-    margin-left: 0;
-  }
-
-  .arrival-when {
-    display: none;
   }
 }
 </style>

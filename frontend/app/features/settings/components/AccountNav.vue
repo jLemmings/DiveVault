@@ -11,7 +11,7 @@ export default {
 </script>
 
 <template>
-  <div class="shoal account-nav">
+  <div class="mx-(--gutter) flex-none border-b border-(--line)">
     <UNavigationMenu
       :aria-label="$tx('Your account')"
       highlight
@@ -28,13 +28,3 @@ export default {
     />
   </div>
 </template>
-
-<style>
-.account-nav {
-  flex: none;
-  gap: 4px 32px;
-  margin: 0 var(--gutter);
-  padding: 0;
-  border-bottom: 1px solid var(--line);
-}
-</style>

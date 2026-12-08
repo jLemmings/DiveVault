@@ -217,7 +217,7 @@ export default {
 </script>
 
 <template>
-  <section class="page diver">
+  <section class="page">
     <sea-swell />
     <div class="topside">
       <div>
@@ -261,16 +261,22 @@ export default {
           >{{ $tx("Add a card") }}</UButton
         >
       </div>
-      <UFormField v-if="cardFinder" class="card-find" :label="$tx('Find a card')"
+      <UFormField v-if="cardFinder" class="max-w-[280px]" :label="$tx('Find a card')"
         ><UInput v-model="cardQuery" type="search" icon="i-lucide-search"
       /></UFormField>
-      <div v-if="loaded && !cards.length" class="card stack cert-empty">
-        <UIcon name="i-lucide-id-card" class="cert-empty-icon" aria-hidden="true" />
-        <p class="big">{{ $tx("Keep your cards here, with the PDF, for the next dive centre that asks.") }}</p>
-        <UButton class="self-start" icon="i-lucide-plus" @click="editingCard = { card: null }">{{ $tx("Add your first card") }}</UButton>
+      <div v-if="loaded && !cards.length" class="card flex flex-wrap items-center gap-x-4 gap-y-3">
+        <UIcon name="i-lucide-id-card" class="size-8 text-(--act)" aria-hidden="true" />
+        <p class="big min-w-0 flex-[1_1_280px]">{{ $tx("Keep your cards here, with the PDF, for the next dive centre that asks") }}</p>
+        <UButton icon="i-lucide-plus" @click="editingCard = { card: null }">{{ $tx("Add your first card") }}</UButton>
       </div>
-      <ul v-else class="row cert-cards">
-        <UCard v-for="card in shownCards" :key="card.id" as="li" class="cert-card" :ui="{ body: 'stack' }">
+      <ul v-else class="flex flex-wrap items-stretch gap-x-5 gap-y-3">
+        <UCard
+          v-for="card in shownCards"
+          :key="card.id"
+          as="li"
+          class="cert-card min-h-[226px] max-w-[382px] flex-[1_1_280px] justify-between rounded-[14px] px-6 py-5"
+          :ui="{ body: 'stack' }"
+        >
           <p class="h2 wrap-anywhere-text">{{ card.certification_name || card.company }}</p>
           <dl class="kv">
             <template v-if="card.company">
@@ -311,7 +317,7 @@ export default {
       <input ref="pdfInput" hidden type="file" accept="application/pdf,.pdf" @change="uploadPdf" />
     </section>
 
-    <div class="cols pad diver-people">
+    <div class="cols pad people items-start gap-5">
       <name-list
         kind="buddy"
         :title="$tx('Buddies')"
@@ -330,7 +336,7 @@ export default {
         :disabled="!loaded"
         :save="(list) => saveList('guides', list)"
       />
-      <form class="stack card diver-sharing" @submit.prevent="saveSharing()">
+      <form class="stack card flex-[1_1_320px]" @submit.prevent="saveSharing()">
         <h2 class="h2">{{ $tx("Public logbook") }}</h2>
         <USwitch
           :model-value="sharing.enabled"
@@ -341,7 +347,7 @@ export default {
         />
         <p v-if="sharing.enabled" class="soft small">{{ $tx("Dive notes, buddy and guide names can be seen too.") }}</p>
         <UFormField :label="$tx('Link name')"><UInput v-model="sharing.slug" autocapitalize="none" :disabled="!loaded" /></UFormField>
-        <p class="share-link wrap-anywhere-text" :class="{ soft: !publicUrl || slugChanged }">
+        <p class="wrap-anywhere-text text-[14px]" :class="{ soft: !publicUrl || slugChanged }">
           {{ publicUrl && !slugChanged ? publicUrl : linkPreview }}
         </p>
         <div class="row">
@@ -398,58 +404,18 @@ export default {
   </section>
 </template>
 
-<style>
-.cert-cards {
-  align-items: stretch;
-}
-
-.cert-card {
-  flex: 1 1 280px;
-  max-width: 382px;
-  min-height: 226px;
-  justify-content: space-between;
-  padding: 20px 22px;
-  border-radius: 14px;
-}
-
+<style scoped>
 .cert-card .kv {
   gap: 2px 12px;
 }
 
-.card-find {
-  max-width: 280px;
-}
-
-.cert-empty {
-  max-width: 560px;
-  gap: 12px;
-  border-style: dashed;
-}
-
-.app .cert-empty-icon {
-  width: 32px;
-  height: 32px;
-  color: var(--act);
-}
-
-.share-link {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.diver-people {
-  align-items: start;
-  gap: 20px;
+/* Room at the foot of the page, above the phone's tab bar. */
+.people {
   padding-bottom: 110px;
 }
 
-.diver-sharing {
-  flex: 1 1 320px;
-  min-width: 0;
-}
-
 @media (max-width: 700px) {
-  .diver-people {
+  .people {
     padding-bottom: 60px;
   }
 }

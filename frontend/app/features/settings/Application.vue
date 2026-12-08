@@ -184,8 +184,8 @@ export default {
     />
     <chart-note :status="status" :error="error" />
 
-    <section class="mid pad cols settings-band">
-      <div class="stack card settings-device">
+    <section class="pad cols items-start gap-5">
+      <div class="stack card flex-[1_1_260px]">
         <h2 class="h2">{{ $tx("On this device") }}</h2>
         <UFormField :label="$tx('Language')">
           <USelect
@@ -204,9 +204,9 @@ export default {
           />
         </UFormField>
       </div>
-      <fieldset class="card settings-ticks" :disabled="!loaded || pending !== null">
-        <legend class="h2">{{ $tx("Required to log a dive") }}</legend>
-        <div class="tick-grid">
+      <fieldset class="card flex-[1_1_300px]" :disabled="!loaded || pending !== null">
+        <legend class="h2 float-left w-full pb-2.5">{{ $tx("Required to log a dive") }}</legend>
+        <div class="clear-both grid grid-cols-2 gap-x-3">
           <UCheckbox
             v-for="option in requirementOptions"
             :key="option.key"
@@ -217,9 +217,9 @@ export default {
           />
         </div>
       </fieldset>
-      <fieldset class="card settings-ticks" :disabled="!loaded || pending !== null">
-        <legend class="h2">{{ $tx("Show in the logbook") }}</legend>
-        <div class="tick-grid">
+      <fieldset class="card flex-[1_1_300px]" :disabled="!loaded || pending !== null">
+        <legend class="h2 float-left w-full pb-2.5">{{ $tx("Show in the logbook") }}</legend>
+        <div class="clear-both grid grid-cols-2 gap-x-3">
           <UCheckbox
             v-for="option in displayOptions"
             :key="option.key"
@@ -237,8 +237,8 @@ export default {
       </fieldset>
     </section>
 
-    <section class="shelf pad cols settings-band">
-      <div class="stack card settings-data">
+    <section class="pad cols items-start gap-5">
+      <div class="stack card flex-[1_1_290px]">
         <h2 class="h2">{{ $tx("Take your dives with you") }}</h2>
         <p>{{ $tx("The CSV has one row for every recorded sample. The PDF is a one-page summary of up to 33 dives.") }}</p>
         <div class="row">
@@ -250,7 +250,7 @@ export default {
           }}</UButton>
         </div>
       </div>
-      <div class="stack card settings-data">
+      <div class="stack card flex-[1_1_290px]">
         <h2 class="h2">{{ $tx("Back up") }}</h2>
         <p>{{ $tx("One ZIP with your dives, lists, gear and card PDFs. It leaves out passwords and other users.") }}</p>
         <div class="row">
@@ -259,7 +259,7 @@ export default {
           </UButton>
         </div>
       </div>
-      <div class="stack card settings-data">
+      <div class="stack card flex-[1_1_290px]">
         <h2 class="h2">{{ $tx("Restore") }}</h2>
         <p>{{ $tx("Replaces your lists and gear. Adds missing dives and leaves existing ones as they are.") }}</p>
         <div class="row">
@@ -279,44 +279,6 @@ export default {
     </section>
 
     <user-access v-if="canManageUsers" :api="api" />
-    <p class="pad soft small app-version">DiveVault v{{ version }}</p>
+    <p class="soft small mt-auto px-(--gutter) pt-2 pb-4">DiveVault v{{ version }}</p>
   </section>
 </template>
-
-<style>
-.settings-band {
-  align-items: start;
-  gap: 20px;
-}
-
-.settings-device {
-  flex: 1 1 260px;
-}
-
-.settings-ticks {
-  flex: 1 1 300px;
-}
-
-.settings-ticks legend {
-  float: left;
-  width: 100%;
-  padding: 0 0 10px;
-}
-
-.tick-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  clear: both;
-  gap: 0 12px;
-}
-
-.settings-data {
-  flex: 1 1 290px;
-  min-width: 0;
-}
-
-.app-version {
-  margin-top: auto !important;
-  padding: 8px var(--gutter) 16px !important;
-}
-</style>

@@ -297,8 +297,22 @@ body {
   /* An example in an empty field reads as an example, never as a value already filled in. */
   :is(.app, .sheet) :is(input, textarea)::placeholder {
     color: var(--soft);
-    font-style: italic;
     opacity: 0.75;
+  }
+}
+
+/* Parts that only one size of screen gets. They win over any display a component sets. */
+.phone-only {
+  display: none !important;
+}
+
+@media (max-width: 700px) {
+  .desk-only {
+    display: none !important;
+  }
+
+  .phone-only {
+    display: flex !important;
   }
 }
 
@@ -322,42 +336,44 @@ body {
 .brand {
   font-family: var(--font-display);
   font-stretch: 112%;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
 }
 
 .h1 {
   font-size: 40px;
-  font-weight: 760;
-  line-height: 1.04;
+  font-weight: 560;
+  line-height: 1.08;
   overflow-wrap: break-word;
 }
 
 .h1.display {
   font-size: 56px;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
 }
 
 .h2 {
   font-size: 22px;
-  font-weight: 700;
-  line-height: 1.15;
+  font-weight: 560;
+  line-height: 1.2;
 }
 
 .h3 {
   font-size: 17px;
-  font-weight: 650;
+  font-weight: 560;
 }
 
+/* Water features are named in italic, at reading weight: the slant marks them, weight never does. */
 .site {
   font-family: var(--font-display);
   font-style: italic;
+  font-weight: 400;
 }
 
 /* A reading: depth, time, pressure. Narrow and even, like the digits on a dive computer. */
 .figure {
   font-stretch: 78%;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: -0.01em;
 }
 
@@ -387,6 +403,17 @@ body {
   color: var(--soft);
   font-size: 13px;
   font-weight: 500;
+}
+
+/* A keyboard hint: the keys as keycaps, then what they do. */
+.save-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.save-keys kbd {
+  text-transform: none;
 }
 
 .wrap-anywhere-text {
@@ -444,7 +471,7 @@ body {
   gap: 10px;
   color: var(--ink);
   font-size: 20px;
-  font-weight: 760;
+  font-weight: 600;
   line-height: 1;
 }
 
@@ -488,7 +515,7 @@ body {
 .who .avatar [data-slot="fallback"] {
   color: var(--w-act);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* The page head: the title and its readings, straight on the page. */
@@ -503,6 +530,11 @@ body {
 
 .topside > div {
   min-width: 0;
+}
+
+/* A page title and the line that explains it read as one block, not as two touching lines. */
+.topside .h1 + p {
+  margin-top: 8px;
 }
 
 /* The surface needs no drawn waterline any more: the page is the surface, the water panel is below it. */
@@ -600,19 +632,6 @@ body {
   background: linear-gradient(to bottom, var(--shoal) 0%, var(--mid) 30%, var(--shelf) 62%, var(--water-floor, var(--deep)) 100%);
 }
 
-/* Light from the surface, fading with depth. */
-.depth-water::before {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(60% 90% at 18% -10%, rgb(255 255 255 / 0.07), transparent 70%),
-    radial-gradient(45% 80% at 62% -15%, rgb(255 255 255 / 0.05), transparent 70%),
-    radial-gradient(40% 70% at 92% -10%, rgb(255 255 255 / 0.04), transparent 70%);
-  content: "";
-  mask-image: linear-gradient(to bottom, transparent, black 60px);
-  pointer-events: none;
-}
-
 .app .depth-contours {
   position: absolute;
   inset: 0;
@@ -629,13 +648,10 @@ body {
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
   opacity: 0.09;
-  animation: wave-slide 60s linear infinite;
 }
 
 .depth-contour.lower {
   opacity: 0.06;
-  animation-duration: 80s;
-  animation-direction: reverse;
 }
 
 .depth-water-content {
@@ -684,7 +700,7 @@ body {
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .cols {
@@ -709,7 +725,7 @@ body {
 /* Surfaces: content sits on a raised card. */
 .card {
   min-width: 0;
-  padding: 20px 22px;
+  padding: 20px 24px;
   border: 1px solid var(--line);
   border-radius: var(--dv-radius-lg);
   background: var(--surface);
@@ -753,7 +769,7 @@ body {
 .tile-label {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   color: var(--soft);
   font-size: 13px;
   font-weight: 500;
@@ -767,7 +783,7 @@ body {
 .tile-value {
   font-size: 34px;
   font-stretch: 78%;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: -0.01em;
   line-height: 1.05;
 }
@@ -798,7 +814,7 @@ a.tile:hover {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-content: start;
-  gap: 16px 18px;
+  gap: 16px;
 }
 
 .form .wide {
@@ -830,7 +846,7 @@ a.tile:hover {
 .note {
   flex: none;
   width: auto;
-  margin: 14px var(--gutter) 0;
+  margin: 16px var(--gutter) 0;
 }
 
 /* Tables (UTable): numbers line up, rows breathe, and the latest or overdue line is marked on its left edge. */
@@ -878,7 +894,6 @@ a.tile:hover {
 
 .kv dd {
   min-width: 0;
-  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
@@ -899,7 +914,7 @@ a.tile:hover {
   display: block;
   font-size: 32px;
   font-stretch: 78%;
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: -0.01em;
   line-height: 1.05;
 }
@@ -961,7 +976,7 @@ a.tile:hover {
 
 .app svg .t-site {
   font-style: italic;
-  font-weight: 650;
+  font-weight: 500;
 }
 
 .b1 {
@@ -1196,7 +1211,7 @@ a.tile:hover {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
+    gap: 4px;
     min-width: 0;
     min-height: 56px;
     border-radius: var(--dv-radius);
@@ -1223,7 +1238,7 @@ a.tile:hover {
 
   .tabs a[aria-current] {
     color: var(--ink);
-    font-weight: 700;
+    font-weight: 600;
   }
 
   .tabs a[aria-current] .tab-icon {
@@ -1243,8 +1258,7 @@ a.tile:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wave,
-  .depth-contour {
+  .wave {
     animation: none;
   }
 
@@ -1307,7 +1321,7 @@ a.tile:hover {
   }
 
   .app table.folds tr {
-    padding: 12px 6px;
+    padding: 12px 8px;
   }
 
   .app table.folds td {
@@ -1330,7 +1344,7 @@ a.tile:hover {
 
   .line-actions-inner {
     flex-wrap: wrap;
-    padding-top: 6px;
+    padding-top: 8px;
   }
 }
 
@@ -1342,7 +1356,7 @@ a.tile:hover {
 
   .topside {
     padding-top: 20px;
-    padding-bottom: 18px;
+    padding-bottom: 20px;
   }
 }
 

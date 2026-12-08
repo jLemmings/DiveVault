@@ -116,9 +116,9 @@ export default {
 </script>
 
 <template>
-  <div class="app public">
+  <div class="app">
     <sea-swell />
-    <header class="land spread public-top">
+    <header class="land spread">
       <ULink raw class="brand" :to="paths.logbook"><brand-mark />DiveVault</ULink>
       <UButton color="neutral" variant="outline" icon="i-lucide-log-in" :to="paths.logbook">{{ $tx("Sign in") }}</UButton>
     </header>
@@ -174,7 +174,7 @@ export default {
             </div>
             <site-chart v-if="chartShown" :sites="sites" :selected-key="selectedSite" @select="selectedSite = $event" />
             <UTable
-              class="card flush public-table"
+              class="card flush"
               :data="lines"
               :columns="publicColumns"
               :ui="{ base: 'folds' }"
@@ -182,7 +182,7 @@ export default {
             >
               <template #date-cell="{ row }">{{ longDate(row.original.started_at) }}</template>
               <template #site-cell="{ row }">
-                <UButton color="neutral" variant="link" class="public-site site p-0" @click="open(row.original.id)">
+                <UButton color="neutral" variant="link" class="site p-0" @click="open(row.original.id)">
                   {{ siteOf(row.original) || $tx("No site") }}
                 </UButton>
               </template>
@@ -206,7 +206,7 @@ export default {
   </div>
 </template>
 
-<style>
+<style scoped>
 .public-head {
   padding-top: 24px;
   padding-bottom: 12px;
@@ -219,18 +219,5 @@ export default {
 
 .public-log .site-chart {
   min-height: 480px;
-}
-
-.public-site {
-  padding: 0;
-  border: 0;
-  background: none;
-  font-style: italic;
-}
-
-@media (max-width: 700px) {
-  .public-log .n {
-    text-align: left;
-  }
 }
 </style>

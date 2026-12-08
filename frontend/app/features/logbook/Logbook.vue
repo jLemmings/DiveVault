@@ -203,7 +203,6 @@ export default {
       if (this.totals.deepest !== null) {
         tiles.push({
           key: "deepest",
-          icon: "i-lucide-arrow-down-to-line",
           label: "deepest",
           value: metres(this.totals.deepest),
           site: this.totals.deepestSite
@@ -211,11 +210,10 @@ export default {
       }
       tiles.push({
         key: "underwater",
-        icon: "i-lucide-timer",
         label: "underwater",
         value: this.totals.seconds < 5400 ? minutes(this.totals.seconds) : this.$tx("{hours} hours", { hours: formatNumber(this.hours) })
       });
-      if (this.totals.bar) tiles.push({ key: "breathed", icon: "i-lucide-wind", label: "breathed", value: bar(this.totals.bar) });
+      if (this.totals.bar) tiles.push({ key: "breathed", label: "breathed", value: bar(this.totals.bar) });
       return tiles;
     },
     activeFilterCount() {
@@ -352,7 +350,7 @@ export default {
 </script>
 
 <template>
-  <section class="page logbook">
+  <section class="page">
     <div v-if="!dives.length" class="topside">
       <div>
         <h1 class="h1">{{ $tx("Your logbook starts at the surface") }}</h1>
@@ -368,10 +366,10 @@ export default {
           <span class="desk-only">{{ headline }}</span><span class="phone-only">{{ shortHeadline }}</span>
         </h1>
       </div>
-      <div class="tiles logbook-tiles">
+      <div class="tiles logbook-tiles max-w-[760px] flex-[1_1_560px]">
         <div v-for="tile in tiles" :key="tile.key" class="tile">
           <span class="tile-label"
-            ><UIcon :name="tile.icon" class="nav-icon" aria-hidden="true" /><span class="tile-name">{{ $tx(tile.label) }}</span></span
+            ><span class="tile-name">{{ $tx(tile.label) }}</span></span
           >
           <strong class="tile-value">{{ tile.value }}</strong>
           <span v-if="tile.site" class="tile-sub site">{{ tile.site }}</span>
@@ -433,7 +431,12 @@ export default {
           </UButton>
         </div>
 
-        <div v-if="filterChips.length || narrowed" class="row filter-chips" role="group" :aria-label="$tx('Active filters')">
+        <div
+          v-if="filterChips.length || narrowed"
+          class="-mt-1 flex flex-wrap items-center gap-2"
+          role="group"
+          :aria-label="$tx('Active filters')"
+        >
           <UButton
             v-for="chip in filterChips"
             :key="chip.id"
@@ -451,7 +454,7 @@ export default {
           }}</UButton>
         </div>
 
-        <div v-if="!filtered.length" class="stack no-match">
+        <div v-if="!filtered.length" class="flex flex-col gap-3">
           <p class="big">{{ $tx("No dives match. Clear the search or a filter to see more.") }}</p>
           <UButton class="self-start" color="neutral" variant="outline" icon="i-lucide-filter-x" @click="clearFilters">{{
             $tx("Clear filters")
@@ -471,8 +474,8 @@ export default {
                 color="neutral"
                 variant="ghost"
                 size="xs"
-                class="sort-button -mx-2"
-                :class="{ sorted: sortKey === column.id }"
+                class="-mx-2"
+                :class="{ 'text-(--ink)': sortKey === column.id }"
                 :trailing-icon="sortKey === column.id ? (descending ? 'i-lucide-arrow-down' : 'i-lucide-arrow-up') : undefined"
                 @click="sortBy(column.id)"
               >
@@ -481,7 +484,9 @@ export default {
               <span v-else>{{ $tx(column.meta.column.label) }}</span>
             </template>
             <template #site-cell="{ row }">
-              <ULink raw class="site table-site" :to="divePath(row.original.id)">{{ row.original.site || $tx("No site") }}</ULink>
+              <ULink raw class="site text-[16px] text-(--ink)" :to="divePath(row.original.id)">{{
+                row.original.site || $tx("No site")
+              }}</ULink>
             </template>
             <template v-for="column in plainColumns" :key="`${column.id}-cell`" #[`${column.id}-cell`]="{ row }">
               <span :title="column.meta.free ? cellText(column.id, row.original) : undefined">{{ cellText(column.id, row.original) }}</span>
@@ -490,13 +495,13 @@ export default {
 
           <ul class="list card phone-only dive-lines">
             <li v-for="row in shown" :key="row.id">
-              <ULink raw class="dive-line" :to="divePath(row.id)">
+              <ULink raw class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 wrap-anywhere" :to="divePath(row.id)">
                 <span class="site big">{{ row.site || $tx("No site") }}</span>
                 <span>{{ metres(row.depth) }}, {{ minutes(row.seconds) }}</span>
                 <span class="soft"
                   >{{ dayMonth(row.startedAt) }}<template v-if="row.buddy">, {{ row.buddy }}</template></span
                 >
-                <span v-for="column in optionalColumns" v-show="row.draft[column.key]" :key="column.key" class="soft extra">
+                <span v-for="column in optionalColumns" v-show="row.draft[column.key]" :key="column.key" class="soft col-span-full">
                   {{ $tx(column.label) }}: {{ row.draft[column.key] }}
                 </span>
               </ULink>
@@ -505,8 +510,8 @@ export default {
 
           <div class="row between pager">
             <span class="soft">{{ range }}</span>
-            <div class="row pager-controls">
-              <UFormField :label="$tx('Dives per page')" orientation="horizontal" class="rows-per-page">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <UFormField :label="$tx('Dives per page')" orientation="horizontal" class="items-center gap-2">
                 <USelect v-model="pageSize" :items="pageSizes" class="w-20" />
               </UFormField>
               <UButton
@@ -538,7 +543,13 @@ export default {
       side="bottom"
       :title="$tx('Filter and sort')"
       :close="{ color: 'neutral', variant: 'ghost', 'aria-label': $tx('Close') }"
-      :ui="{ content: 'sheet filter-sheet', header: 'sheet-head', title: 'h2', body: 'stack', footer: 'filter-foot' }"
+      :ui="{
+        content: 'sheet max-h-[88dvh]',
+        header: 'sheet-head',
+        title: 'h2',
+        body: 'stack',
+        footer: 'flex items-center gap-2.5 pb-[calc(16px+env(safe-area-inset-bottom))]'
+      }"
     >
       <template #body>
         <filter-menu v-model="siteFilters" :label="$tx('Site')" :all="$tx('All sites')" :options="siteOptions" />
@@ -567,47 +578,26 @@ export default {
   </section>
 </template>
 
-<style>
+<style scoped>
 .logbook-head {
-  align-items: end;
-  padding-top: 22px;
+  align-items: center;
+  padding-top: 24px;
   padding-bottom: 16px;
 }
 
 .logbook-tiles {
-  flex: 1 1 560px;
-  max-width: 760px;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-}
-
-.filter-chips {
-  gap: 6px 8px;
-  margin-top: -4px;
-}
-
-.no-match {
-  gap: 12px;
-}
-
-.filter-foot {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding-bottom: calc(16px + env(safe-area-inset-bottom));
-}
-
-.filter-sheet {
-  max-height: 88dvh;
-}
-
-.pager-controls {
-  gap: 8px 12px;
 }
 
 .every-dive {
   padding-top: 8px;
 }
 
+.empty-water {
+  flex: 1 0 300px;
+}
+
+/* The heading, search and filters share one row on a desk and fold onto several on smaller screens. */
 .logbook-search {
   width: 250px;
 }
@@ -616,56 +606,26 @@ export default {
   width: 160px;
 }
 
-.rows-per-page {
-  align-items: center;
-  gap: 8px;
-}
-
-.log-table tbody tr {
+.every-dive :deep(.log-table tbody tr) {
   cursor: pointer;
 }
 
-.log-table tbody tr:hover td {
+.every-dive :deep(.log-table tbody tr:hover td) {
   background: var(--hover);
 }
 
-.log-table tr.is-latest td {
+.every-dive :deep(.log-table tr.is-latest td) {
   background: var(--act-soft);
 }
 
-.log-table tr.is-latest td:first-child {
+.every-dive :deep(.log-table tr.is-latest td:first-child) {
   box-shadow: inset 3px 0 var(--act);
-}
-
-.table-site {
-  color: var(--ink);
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.sort-button.sorted {
-  color: var(--ink);
-}
-
-.empty-water {
-  flex: 1 0 300px;
 }
 
 .dive-lines {
   flex-direction: column;
   padding-top: 4px;
   padding-bottom: 4px;
-}
-
-.dive-line {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0 12px;
-  overflow-wrap: anywhere;
-}
-
-.dive-line .extra {
-  grid-column: 1 / -1;
 }
 
 @media (max-width: 1024px) {
@@ -693,7 +653,7 @@ export default {
   }
 
   .logbook-tools {
-    gap: 10px 14px;
+    gap: 12px 16px;
   }
 
   .logbook-tools > * {
@@ -718,7 +678,7 @@ export default {
     gap: 12px;
   }
 
-  .pager :is(button, [role="combobox"]) {
+  .pager :deep(:is(button, [role="combobox"])) {
     min-height: 44px;
   }
 }

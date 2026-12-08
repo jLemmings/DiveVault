@@ -576,22 +576,8 @@ export default {
   </div>
 </template>
 
-<style>
+<style scoped>
 .waiting-water {
   flex: 1 0 300px;
-}
-
-.phone-only {
-  display: none !important;
-}
-
-@media (max-width: 700px) {
-  .desk-only {
-    display: none !important;
-  }
-
-  .phone-only {
-    display: flex !important;
-  }
 }
 </style>

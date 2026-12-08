@@ -185,16 +185,16 @@ export default {
 </script>
 
 <template>
-  <section class="page import-file">
+  <section class="page pb-[130px]">
     <sea-swell />
     <div class="topside">
       <div>
         <h1 class="h1">{{ $tx("Bring dives aboard") }}</h1>
-        <p class="soft big">{{ $tx("From your dive computer, a CSV or Subsurface.") }}</p>
+        <p class="soft big">{{ $tx("From your dive computer, a CSV or Subsurface") }}</p>
       </div>
     </div>
     <tide-line />
-    <div class="shoal pad cols import-sources">
+    <div class="pad cols gap-x-14 gap-y-5">
       <section class="main stack">
         <h2 class="h2">{{ $tx("From a file") }}</h2>
         <p>{{ $tx("CSV, or Subsurface as XML, SSRF, gzip or ZIP. Nothing is saved until you have seen the preview.") }}</p>
@@ -286,7 +286,7 @@ export default {
         </UTable>
         <p class="soft">{{ $tn(rows.length, "{count} row checked", "{count} rows checked") }}</p>
       </section>
-      <section v-if="broken.length" class="mid pad stack broken-row" role="alert">
+      <section v-if="broken.length" class="pad flex flex-col gap-2" role="alert">
         <h2 class="h3 warn">{{ $tx("This file has a broken row") }}</h2>
         <p>
           {{
@@ -304,17 +304,3 @@ export default {
     </template>
   </section>
 </template>
-
-<style>
-.import-sources {
-  gap: 20px 56px;
-}
-
-.import-file {
-  padding-bottom: 130px;
-}
-
-.broken-row {
-  gap: 6px;
-}
-</style>
