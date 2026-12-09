@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM --platform=$BUILDPLATFORM node:26.14.0-slim AS frontend-build
+FROM --platform=$BUILDPLATFORM node:26.15.0-slim AS frontend-build
 
 WORKDIR /frontend
 
@@ -10,7 +10,7 @@ RUN npm ci
 COPY frontend ./
 RUN npm run build:app
 
-FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm AS backend-build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm AS backend-build
 
 # Set by BuildKit. Do not add defaults: they override the target platform.
 ARG TARGETOS
