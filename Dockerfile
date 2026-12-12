@@ -10,7 +10,7 @@ RUN npm ci
 COPY frontend ./
 RUN npm run build:app
 
-FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm AS backend-build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm AS backend-build
 
 # Set by BuildKit. Do not add defaults: they override the target platform.
 ARG TARGETOS
