@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.9.0](https://github.com/jLemmings/DiveVault/compare/v0.8.0...v0.9.0) (2026-12-12)
+
+
+### Features
+
+* rework css ([#216](https://github.com/jLemmings/DiveVault/issues/216)) ([9e853f7](https://github.com/jLemmings/DiveVault/commit/9e853f7a0414a5c82c920483e65fab8d35a57f05))
+
+
+### Dependencies
+
+* update docker base images ([#221](https://github.com/jLemmings/DiveVault/issues/221)) ([9e73fe2](https://github.com/jLemmings/DiveVault/commit/9e73fe2ebe80e99045eff93d1c287bfbfdef8538))
+* update module golang.org/x/crypto to v0.60.0 ([#215](https://github.com/jLemmings/DiveVault/issues/215)) ([f4147c0](https://github.com/jLemmings/DiveVault/commit/f4147c01304433238d727627c3b94def92a4bcc7))
+* update module golang.org/x/crypto to v0.61.0 ([#222](https://github.com/jLemmings/DiveVault/issues/222)) ([fa71e85](https://github.com/jLemmings/DiveVault/commit/fa71e8516b6c18511e6f5f50e13ba573b6a5d890))
+
 ## [0.8.0](https://github.com/jLemmings/DiveVault/compare/v0.7.0...v0.8.0) (2026-12-03)
 
 
