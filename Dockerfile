@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM --platform=$BUILDPLATFORM node:26.14.0-slim AS frontend-build
+FROM --platform=$BUILDPLATFORM node:26.15.0-slim AS frontend-build
 
 WORKDIR /frontend
 
