@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",
-    "@nuxt/ui": "^4.13.1",
+    "@nuxt/ui": "^4.13.2",
     "leaflet": "^1.9.4",
     "nuxt": "^4.7.1",
     "pdfjs-dist": "^6.5.438"
@@ -30,23 +30,23 @@
     "@eslint/js": "^10.0.1",
     "@iconify-json/lucide": "^1.2.165",
     "@nuxtjs/i18n": "^10.8.0",
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.0",
     "@tailwindcss/postcss": "^4.3.5",
     "autoprefixer": "^10.7.1",
-    "eslint": "^10.16.0",
+    "eslint": "^10.17.0",
     "eslint-plugin-vue": "^10.13.0",
     "globals": "^17.15.0",
-    "postcss": "^8.5.34",
+    "postcss": "^8.5.35",
     "prettier": "^3.10.2",
     "tailwindcss": "^4.3.5"
   },
   "overrides": {
     "readdir-glob": {
-      "minimatch": "^11.0.11"
+      "minimatch": "^11.0.12"
     },
     "@vercel/nft": {
       "@mapbox/node-pre-gyp": {
-        "tar": "^8.1.5"
+        "tar": "^8.1.7"
       }
     }
   }
