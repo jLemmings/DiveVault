@@ -87,14 +87,7 @@ func (db *DB) InsertDiveRecord(ctx context.Context, userID string, payload map[s
 	rawSHA256 := stringValue(payload["raw_sha256"])
 	fingerprint := nullableString(payload["fingerprint_hex"])
 	startedAt := nullableString(payload["started_at"])
-	durationMS := nullableInt64(payload["duration_ms"])
-	durationSeconds := nullableInt64(payload["duration_seconds"])
-	if durationSeconds == nil && durationMS != nil {
-		value := *durationMS / 1000
-		durationSeconds = &value
-	}
-	maxDepth := nullableFloat64(payload["max_depth_m"])
-	avgDepth := nullableFloat64(payload["avg_depth_m"])
+	metrics := diveMetricsFromPayload(payload)
 	importedAt := stringValue(payload["imported_at"])
 	if importedAt == "" {
 		importedAt = nowISO()
@@ -103,11 +96,35 @@ func (db *DB) InsertDiveRecord(ctx context.Context, userID string, payload map[s
         INSERT INTO dives(user_id, vendor, product, fingerprint_hex, dive_uid, started_at, duration_seconds, duration_ms, max_depth_m, avg_depth_m, import_payload_json, fields_json, raw_sha256, raw_data, samples_json, imported_at)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
         ON CONFLICT (user_id, dive_uid) DO NOTHING
-    `, cleanText(userID), vendor, product, fingerprint, diveUID, startedAt, durationSeconds, durationMS, maxDepth, avgDepth, importJSON, fieldsJSON, rawSHA256, rawData, samplesJSON, importedAt)
+    `, cleanText(userID), vendor, product, fingerprint, diveUID, startedAt, metrics.DurationSeconds, metrics.DurationMS, metrics.MaxDepthM, metrics.AvgDepthM, importJSON, fieldsJSON, rawSHA256, rawData, samplesJSON, importedAt)
 	if err != nil {
 		return false, err
 	}
 	return tag.RowsAffected() > 0, nil
+}
+
+// diveMetrics are the numeric dive columns InsertDiveRecord reads from an
+// import payload. A value the store cannot read is saved as NULL, so importers
+// must put plain numbers in their payloads.
+type diveMetrics struct {
+	DurationSeconds *int64
+	DurationMS      *int64
+	MaxDepthM       *float64
+	AvgDepthM       *float64
+}
+
+func diveMetricsFromPayload(payload map[string]any) diveMetrics {
+	metrics := diveMetrics{
+		DurationMS:      nullableInt64(payload["duration_ms"]),
+		DurationSeconds: nullableInt64(payload["duration_seconds"]),
+		MaxDepthM:       nullableFloat64(payload["max_depth_m"]),
+		AvgDepthM:       nullableFloat64(payload["avg_depth_m"]),
+	}
+	if metrics.DurationSeconds == nil && metrics.DurationMS != nil {
+		value := *metrics.DurationMS / 1000
+		metrics.DurationSeconds = &value
+	}
+	return metrics
 }
 
 func (db *DB) GetDiveIDByUID(ctx context.Context, userID string, diveUID string) (*int64, error) {
@@ -626,6 +643,16 @@ func nullableInt64(value any) *int64 {
 	case float64:
 		next := int64(typed)
 		return &next
+	case *int64:
+		if typed == nil {
+			return nil
+		}
+		return nullableInt64(*typed)
+	case *float64:
+		if typed == nil {
+			return nil
+		}
+		return nullableInt64(*typed)
 	default:
 		return nil
 	}
@@ -641,6 +668,16 @@ func nullableFloat64(value any) *float64 {
 	case int64:
 		next := float64(typed)
 		return &next
+	case *float64:
+		if typed == nil {
+			return nil
+		}
+		return nullableFloat64(*typed)
+	case *int64:
+		if typed == nil {
+			return nil
+		}
+		return nullableFloat64(*typed)
 	default:
 		return nil
 	}

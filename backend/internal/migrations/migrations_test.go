@@ -7,8 +7,8 @@ import (
 )
 
 func TestCurrentSchemaVersion(t *testing.T) {
-	if CurrentSchemaVersion != 16 {
-		t.Fatalf("CurrentSchemaVersion = %d, expected 16", CurrentSchemaVersion)
+	if CurrentSchemaVersion != 17 {
+		t.Fatalf("CurrentSchemaVersion = %d, expected 17", CurrentSchemaVersion)
 	}
 }
 
