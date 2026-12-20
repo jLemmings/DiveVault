@@ -2,6 +2,23 @@ package store
 
 import "testing"
 
+func TestNullableNumbersAcceptPointers(t *testing.T) {
+	duration, depth := 2100.4, 25.0
+	if got := nullableInt64(&duration); got == nil || *got != 2100 {
+		t.Fatalf("nullableInt64(*float64) = %v, expected 2100", got)
+	}
+	if got := nullableFloat64(&depth); got == nil || *got != 25 {
+		t.Fatalf("nullableFloat64(*float64) = %v, expected 25", got)
+	}
+	var missing *float64
+	if got := nullableInt64(missing); got != nil {
+		t.Fatalf("nullableInt64(nil *float64) = %v, expected nil", *got)
+	}
+	if got := nullableFloat64(missing); got != nil {
+		t.Fatalf("nullableFloat64(nil *float64) = %v, expected nil", *got)
+	}
+}
+
 func TestRedactDatabaseURL(t *testing.T) {
 	cases := map[string]string{
 		"postgresql://dive:secret@localhost:5432/dive": "postgresql://dive:***@localhost:5432/dive",

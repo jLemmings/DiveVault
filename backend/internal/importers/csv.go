@@ -130,9 +130,9 @@ func csvPayload(index map[string]int, record []string, rowNumber int) (map[strin
 		"fingerprint_hex":  nilString(value("fingerprint_hex")),
 		"dive_uid":         diveUID,
 		"started_at":       startedAt,
-		"duration_seconds": durationSeconds,
-		"max_depth_m":      maxDepth,
-		"avg_depth_m":      parseFloat(value("avg_depth_m")),
+		"duration_seconds": *durationSeconds,
+		"max_depth_m":      *maxDepth,
+		"avg_depth_m":      optionalFloat(parseFloat(value("avg_depth_m"))),
 		"raw_sha256":       defaultString(value("raw_sha256"), hex.EncodeToString(rawHash[:])),
 		"raw_data_b64":     rawData,
 		"imported_at":      defaultString(value("imported_at"), time.Now().UTC().Format(time.RFC3339Nano)),
@@ -199,6 +199,15 @@ func ParseFloat(value string) *float64 {
 
 func parseFloat(value string) *float64 {
 	return ParseFloat(value)
+}
+
+// optionalFloat turns a parsed *float64 into a plain value for import payloads,
+// which the store reads as float64 or nil, never as a pointer.
+func optionalFloat(value *float64) any {
+	if value == nil {
+		return nil
+	}
+	return *value
 }
 
 func parsePositiveSeconds(secondsValue string, minutesValue string) *float64 {

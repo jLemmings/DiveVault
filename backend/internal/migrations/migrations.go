@@ -11,7 +11,7 @@ import (
 	"github.com/jlemmings/divevault/backend/internal/store"
 )
 
-const CurrentSchemaVersion = 16
+const CurrentSchemaVersion = 17
 
 const schemaSQL = `
 CREATE TABLE IF NOT EXISTS device_state (
@@ -295,8 +295,35 @@ UPDATE user_profile SET required_logbook_fields_json='["site"]'::jsonb WHERE req
 UPDATE user_equipment SET icon='' WHERE icon IS NULL;`},
 		{version: 15, sql: migrationV15SQL},
 		{version: 16, sql: migrationV16SQL},
+		{version: 17, sql: migrationV17SQL},
 	}
 }
+
+// migrationV17SQL backfills dive columns that file importers left NULL because
+// they put pointers in their payloads, which the store could not read. The
+// original values remained in import_payload_json:
+//   - CSV imports lost duration_seconds, max_depth_m and avg_depth_m.
+//   - Subsurface imports lost avg_depth_m.
+const migrationV17SQL = `
+UPDATE dives
+SET duration_seconds = ROUND((import_payload_json->>'duration_seconds')::numeric)::integer
+WHERE import_payload_json->'fields'->>'source' = 'csv'
+  AND duration_seconds IS NULL
+  AND duration_ms IS NULL
+  AND jsonb_typeof(import_payload_json->'duration_seconds') = 'number';
+
+UPDATE dives
+SET max_depth_m = (import_payload_json->>'max_depth_m')::double precision
+WHERE import_payload_json->'fields'->>'source' = 'csv'
+  AND max_depth_m IS NULL
+  AND jsonb_typeof(import_payload_json->'max_depth_m') = 'number';
+
+UPDATE dives
+SET avg_depth_m = (import_payload_json->>'avg_depth_m')::double precision
+WHERE import_payload_json->'fields'->>'source' IN ('csv', 'subsurface')
+  AND avg_depth_m IS NULL
+  AND jsonb_typeof(import_payload_json->'avg_depth_m') = 'number';
+`
 
 func migrationV2(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `

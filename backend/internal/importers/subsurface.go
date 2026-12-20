@@ -162,7 +162,7 @@ func subsurfacePayload(dive xmlNode, sites map[string]map[string]any, index int)
 	hash := sha256.Sum256(source)
 	diveUID := "subsurface-" + hex.EncodeToString(hash[:])[:24]
 	model := attr(computer, "model")
-	payload := map[string]any{"vendor": "Subsurface", "product": defaultString(model, "Export"), "dive_uid": diveUID, "started_at": startedAt, "duration_seconds": *duration, "max_depth_m": *maxDepth, "avg_depth_m": avgDepth, "fields": fields, "raw_sha256": hex.EncodeToString(hash[:]), "raw_data_b64": base64.StdEncoding.EncodeToString(source), "samples": samples, "imported_at": time.Now().UTC().Format(time.RFC3339Nano), "subsurface_number": firstNonEmpty(attr(dive, "number"), fmt.Sprint(index))}
+	payload := map[string]any{"vendor": "Subsurface", "product": defaultString(model, "Export"), "dive_uid": diveUID, "started_at": startedAt, "duration_seconds": *duration, "max_depth_m": *maxDepth, "avg_depth_m": optionalFloat(avgDepth), "fields": fields, "raw_sha256": hex.EncodeToString(hash[:]), "raw_data_b64": base64.StdEncoding.EncodeToString(source), "samples": samples, "imported_at": time.Now().UTC().Format(time.RFC3339Nano), "subsurface_number": firstNonEmpty(attr(dive, "number"), fmt.Sprint(index))}
 	row := map[string]any{"row_number": index, "source_id": payload["subsurface_number"], "valid": true, "status": "ready", "duplicate": false, "errors": []string{}, "dive_uid": diveUID, "started_at": startedAt, "site": site, "duration_seconds": *duration, "max_depth_m": *maxDepth, "sample_count": len(samples)}
 	return payload, row, nil
 }

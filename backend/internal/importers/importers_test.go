@@ -24,6 +24,30 @@ func TestCSVPreviewReportsInvalidRowsAndPayloads(t *testing.T) {
 	}
 }
 
+// The store reads these payload fields as plain numbers; pointers were
+// silently dropped and saved as NULL (issue #224).
+func TestCSVPayloadsStorePlainNumbers(t *testing.T) {
+	payloads, _, err := CSVPayloads("dive_uid,started_at,duration_seconds,max_depth_m,avg_depth_m,site\ntest-001,2026-01-01T10:00:00Z,2100,25,,Test Reef\ntest-002,2026-01-02T10:00:00Z,1800,20,12.5,Reef\n")
+	if err != nil {
+		t.Fatalf("CSVPayloads returned error: %v", err)
+	}
+	if len(payloads) != 2 {
+		t.Fatalf("payload count = %d, expected 2", len(payloads))
+	}
+	if got, ok := payloads[0]["duration_seconds"].(float64); !ok || got != 2100 {
+		t.Fatalf("duration_seconds = %#v, expected float64 2100", payloads[0]["duration_seconds"])
+	}
+	if got, ok := payloads[0]["max_depth_m"].(float64); !ok || got != 25 {
+		t.Fatalf("max_depth_m = %#v, expected float64 25", payloads[0]["max_depth_m"])
+	}
+	if got := payloads[0]["avg_depth_m"]; got != nil {
+		t.Fatalf("avg_depth_m = %#v, expected untyped nil", got)
+	}
+	if got, ok := payloads[1]["avg_depth_m"].(float64); !ok || got != 12.5 {
+		t.Fatalf("avg_depth_m = %#v, expected float64 12.5", payloads[1]["avg_depth_m"])
+	}
+}
+
 func TestCSVPayloadsRejectInvalidRows(t *testing.T) {
 	_, _, err := CSVPayloads("started_at,duration_seconds,max_depth_m\n,40,18\n")
 	if err == nil || !strings.Contains(err.Error(), "CSV row 2") {
