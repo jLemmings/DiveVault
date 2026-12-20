@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.9.1](https://github.com/jLemmings/DiveVault/compare/v0.9.0...v0.9.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* gh-224 ([#229](https://github.com/jLemmings/DiveVault/issues/229)) ([3c05ecd](https://github.com/jLemmings/DiveVault/commit/3c05ecd1f296805fc4498b07f4c963d011ca0c76))
+
+
+### Dependencies
+
+* update module golang.org/x/crypto to v0.62.0 ([#226](https://github.com/jLemmings/DiveVault/issues/226)) ([e6a095e](https://github.com/jLemmings/DiveVault/commit/e6a095e8df64e94361184414f87f29a0c081c917))
+* update node.js to v26.15.1 ([#227](https://github.com/jLemmings/DiveVault/issues/227)) ([9f129ce](https://github.com/jLemmings/DiveVault/commit/9f129ced58dc76c7dda19aa05a982e9aad80a307))
+
 ## [0.9.0](https://github.com/jLemmings/DiveVault/compare/v0.8.0...v0.9.0) (2026-12-12)
 
 
