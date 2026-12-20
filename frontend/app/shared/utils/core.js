@@ -139,6 +139,9 @@ function importTemperature(dive) {
 }
 
 function isNightDive(dive) {
+  // A date with no time (Subsurface dives without one) says nothing about the
+  // hour; new Date("2026-03-15") is UTC midnight and would read as night.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(dive?.started_at ?? "").trim())) return false;
   const date = parseDate(dive?.started_at);
   if (!date) return false;
   const hour = date.getHours();
@@ -203,9 +206,13 @@ function primaryTank(dive) {
   return tanks.find(Boolean) || null;
 }
 
+// Dive Sync stores pressure per tank ({ primary: 200 }); the Subsurface and CSV
+// importers store a single number (200). Both mean the same thing here.
 function firstPressureValue(sample) {
-  if (!sample?.tank_pressure_bar) return null;
-  const values = Object.values(sample.tank_pressure_bar).filter((value) => typeof value === "number");
+  const pressure = sample?.tank_pressure_bar;
+  if (typeof pressure === "number") return pressure;
+  if (!pressure || typeof pressure !== "object") return null;
+  const values = Object.values(pressure).filter((value) => typeof value === "number");
   return values.length ? values[0] : null;
 }
 

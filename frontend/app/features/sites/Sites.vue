@@ -197,8 +197,11 @@ export default {
       this.saving = true;
       try {
         const list = saved ? this.savedSites.map((entry) => (entry === saved ? next : entry)) : [...this.savedSites, next];
-        this.pickedKey = key;
         await this.write(list, "Site saved.");
+        // Follow a renamed site only once it is saved: picking the new name
+        // earlier selects another site, which resets the form, so a failed save
+        // would lose the edit and show the error over a different site.
+        this.pickedKey = key;
         this.editing = false;
       } catch (error) {
         this.error = error?.message || "Could not save the site.";

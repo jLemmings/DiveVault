@@ -82,6 +82,18 @@ func (ctx *Context) Unavailable(err error) {
 	ctx.Error(http.StatusServiceUnavailable, serviceUnavailableMessage)
 }
 
+// RejectBody answers a request whose body could not be read or decoded. A body
+// cut off by the route's size limit gets 413; the Content-Length check in
+// applyRoutePolicy cannot catch chunked uploads, so the limit trips here.
+func (ctx *Context) RejectBody(err error, message string) {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		ctx.Error(http.StatusRequestEntityTooLarge, "Request body exceeds the "+strconv.FormatInt(tooLarge.Limit, 10)+" byte limit")
+		return
+	}
+	ctx.Error(http.StatusBadRequest, message)
+}
+
 // Fail maps store errors to responses: validation errors become 400 (409 for
 // duplicate emails) with their message, everything else is Unavailable.
 func (ctx *Context) Fail(err error) {
@@ -568,6 +580,16 @@ func (v syncVerifier) VerifyToken(ctx context.Context, token string) (auth.Claim
 		return nil, err
 	}
 	return auth.Claims(claims), nil
+}
+
+// requestMediaType returns the request's lowercased media type without
+// parameters, the same value applyRoutePolicy checks routes against.
+func requestMediaType(r *http.Request) string {
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil {
+		return ""
+	}
+	return mediaType
 }
 
 func readJSON(r *http.Request, dst any) error {

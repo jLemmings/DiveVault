@@ -43,6 +43,8 @@ function emptyAccountState() {
   return {
     dives: [],
     diveTotal: 0,
+    diveFetchCount: 0,
+    diveLocalChanges: 0,
     loading: true,
     error: "",
     profile: {},
@@ -293,6 +295,8 @@ export default {
     // Dive Sync sends dives in the background; this fetches them now and says what arrived.
     async checkForDives() {
       const before = this.waitingDives.length;
+      // Clear an earlier, unrelated error so it is not mistaken for this check failing.
+      this.noticeError = "";
       await this.fetchDives({ quiet: true });
       if (this.noticeError) return;
       const arrived = this.waitingDives.length - before;

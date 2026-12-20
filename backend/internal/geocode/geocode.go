@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // ErrMissingQuery is returned when the search query is empty.
@@ -80,7 +81,13 @@ func (c Client) Search(ctx context.Context, query string) (Result, bool, error) 
 		return Result{}, false, ErrMissingQuery
 	}
 	if len(query) > MaxQueryLength {
-		query = query[:MaxQueryLength]
+		// Cut at a character boundary so a multibyte character is not split
+		// into invalid UTF-8.
+		cut := MaxQueryLength
+		for cut > 0 && !utf8.RuneStart(query[cut]) {
+			cut--
+		}
+		query = query[:cut]
 	}
 	if err := c.Throttle.Wait(ctx); err != nil {
 		return Result{}, false, err

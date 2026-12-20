@@ -72,7 +72,7 @@ func handleAuthSettingsPut(ctx *Context) {
 		PublicRegistrationEnabled *bool `json:"public_registration_enabled"`
 	}
 	if err := readJSON(ctx.Request, &payload); err != nil {
-		ctx.Error(http.StatusBadRequest, "Invalid JSON")
+		ctx.RejectBody(err, "Invalid JSON")
 		return
 	}
 	if payload.PublicRegistrationEnabled == nil {
@@ -96,7 +96,7 @@ func handleAuthRegister(ctx *Context) {
 		InviteToken string `json:"invite_token"`
 	}
 	if err := readJSON(ctx.Request, &payload); err != nil {
-		ctx.Error(http.StatusBadRequest, "Invalid JSON")
+		ctx.RejectBody(err, "Invalid JSON")
 		return
 	}
 	payload.Email = normalizeEmail(payload.Email)
@@ -176,7 +176,7 @@ func handleAuthLogin(ctx *Context) {
 		Password string `json:"password"`
 	}
 	if err := readJSON(ctx.Request, &payload); err != nil {
-		ctx.Error(http.StatusBadRequest, "Invalid JSON")
+		ctx.RejectBody(err, "Invalid JSON")
 		return
 	}
 	// Per-account limit on top of the per-IP route limit, so password
@@ -269,7 +269,7 @@ func handleAuthPasswordPut(ctx *Context) {
 		NewPassword     string `json:"new_password"`
 	}
 	if err := readJSON(ctx.Request, &payload); err != nil {
-		ctx.Error(http.StatusBadRequest, "Invalid JSON")
+		ctx.RejectBody(err, "Invalid JSON")
 		return
 	}
 	if message := auth.PasswordProblem(payload.NewPassword, ctx.User.Email); message != "" {
@@ -319,7 +319,7 @@ func handleAuthInvitationsPost(ctx *Context) {
 		ExpiresInDays int    `json:"expires_in_days"`
 	}
 	if err := readJSON(ctx.Request, &payload); err != nil {
-		ctx.Error(http.StatusBadRequest, "Invalid JSON")
+		ctx.RejectBody(err, "Invalid JSON")
 		return
 	}
 	payload.Email = normalizeEmail(payload.Email)
@@ -385,7 +385,7 @@ func handleUsersPost(ctx *Context) {
 		Role      string `json:"role"`
 	}
 	if err := readJSON(ctx.Request, &payload); err != nil {
-		ctx.Error(http.StatusBadRequest, "Invalid JSON")
+		ctx.RejectBody(err, "Invalid JSON")
 		return
 	}
 	role := normalizeUserRole(payload.Role)
@@ -435,7 +435,7 @@ func handleUserPut(ctx *Context) {
 		IsActive  *bool   `json:"is_active"`
 	}
 	if err := readJSON(ctx.Request, &payload); err != nil {
-		ctx.Error(http.StatusBadRequest, "Invalid JSON")
+		ctx.RejectBody(err, "Invalid JSON")
 		return
 	}
 	patch := store.AuthUserPatch{Email: payload.Email, FirstName: payload.FirstName, LastName: payload.LastName, IsActive: payload.IsActive}
@@ -553,7 +553,7 @@ func handleCLIAuthApprovePost(ctx *Context) {
 		Code string `json:"code"`
 	}
 	if err := readJSON(ctx.Request, &payload); err != nil {
-		ctx.Error(http.StatusBadRequest, "Invalid JSON")
+		ctx.RejectBody(err, "Invalid JSON")
 		return
 	}
 	payload.Code = strings.TrimSpace(payload.Code)
