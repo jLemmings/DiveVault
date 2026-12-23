@@ -611,15 +611,19 @@ func normalizeEmail(value string) string {
 	return strings.ToLower(strings.TrimSpace(value))
 }
 
+// truncateText returns valid UTF-8 of at most maxBytes. Invalid bytes are
+// dropped first (PostgreSQL rejects them in TEXT columns), then the value is
+// cut at a character boundary.
 func truncateText(value string, maxBytes int) string {
+	value = strings.ToValidUTF8(value, "")
 	if len(value) <= maxBytes {
 		return value
 	}
-	value = value[:maxBytes]
-	for len(value) > 0 && !utf8.ValidString(value) {
-		value = value[:len(value)-1]
+	cut := maxBytes
+	for cut > 0 && !utf8.RuneStart(value[cut]) {
+		cut--
 	}
-	return value
+	return value[:cut]
 }
 
 func cleanText(value string) string {

@@ -41,7 +41,7 @@ func handleDeviceStateGet(ctx *Context) {
 func handleDeviceStatePut(ctx *Context) {
 	var payload deviceStatePutRequest
 	if err := readValidatedJSON(ctx.Request, &payload); err != nil {
-		ctx.Error(http.StatusBadRequest, badRequestMessage(err))
+		ctx.RejectBody(err, badRequestMessage(err))
 		return
 	}
 	db, err := ctx.Server.requireDB()
@@ -64,7 +64,7 @@ func handleDivesGet(ctx *Context) {
 		return
 	}
 	q := ctx.Request.URL.Query()
-	limit := parseQueryInt(q.Get("limit"), 100, ctx.Server.cfg.MaxListLimit)
+	limit := diveListLimit(q.Get("limit"), ctx.Server.cfg.MaxListLimit)
 	offset := parseQueryInt(q.Get("offset"), 0, 0)
 	dives, total, err := db.ListDives(ctx.Request.Context(), ctx.PrincipalID, isTruthy(q.Get("include_samples")), isTruthy(q.Get("include_raw_data")), limit, offset)
 	if err != nil {
@@ -95,7 +95,7 @@ func handleDiveGet(ctx *Context) {
 func handleDivePost(ctx *Context) {
 	var payload map[string]any
 	if err := readJSON(ctx.Request, &payload); err != nil {
-		ctx.Error(http.StatusBadRequest, "Invalid JSON")
+		ctx.RejectBody(err, "Invalid JSON")
 		return
 	}
 	missing := []string{}
@@ -129,12 +129,12 @@ func handleDiveLogbookPut(ctx *Context) {
 	}
 	var payload map[string]any
 	if err := readJSON(ctx.Request, &payload); err != nil {
-		ctx.Error(http.StatusBadRequest, "Invalid JSON")
+		ctx.RejectBody(err, "Invalid JSON")
 		return
 	}
 	dive, err := ctx.Server.db.UpdateDiveLogbook(ctx.Request.Context(), ctx.PrincipalID, diveID, payload)
 	if err != nil {
-		ctx.Unavailable(err)
+		ctx.Fail(err)
 		return
 	}
 	if dive == nil {
@@ -174,12 +174,12 @@ func handleProfileGet(ctx *Context) {
 func handleProfilePut(ctx *Context) {
 	var payload map[string]any
 	if err := readJSON(ctx.Request, &payload); err != nil {
-		ctx.Error(http.StatusBadRequest, "Invalid JSON")
+		ctx.RejectBody(err, "Invalid JSON")
 		return
 	}
 	profile, err := ctx.Server.db.SaveUserProfile(ctx.Request.Context(), ctx.PrincipalID, payload)
 	if err != nil {
-		ctx.Unavailable(err)
+		ctx.Fail(err)
 		return
 	}
 	ctx.JSON(http.StatusOK, profile)
@@ -231,7 +231,7 @@ func handleProfileLicensePut(ctx *Context) {
 	licenseID := ctx.Params["id"]
 	var payload profileLicensePDFPutRequest
 	if err := readValidatedJSON(ctx.Request, &payload); err != nil {
-		ctx.Error(http.StatusBadRequest, badRequestMessage(err))
+		ctx.RejectBody(err, badRequestMessage(err))
 		return
 	}
 	filename, contentType, data, err := decodePDFPayload(payload.Filename, payload.ContentType, payload.DataB64)
@@ -241,7 +241,7 @@ func handleProfileLicensePut(ctx *Context) {
 	}
 	profile, err := ctx.Server.db.SaveProfileLicensePDF(ctx.Request.Context(), ctx.PrincipalID, licenseID, filename, contentType, data)
 	if err != nil {
-		ctx.Unavailable(err)
+		ctx.Fail(err)
 		return
 	}
 	if profile == nil {
@@ -263,12 +263,12 @@ func handleEquipmentGet(ctx *Context) {
 func handleEquipmentPut(ctx *Context) {
 	var payload equipmentPutRequest
 	if err := readValidatedJSON(ctx.Request, &payload); err != nil {
-		ctx.Error(http.StatusBadRequest, badRequestMessage(err))
+		ctx.RejectBody(err, badRequestMessage(err))
 		return
 	}
 	equipment, err := ctx.Server.db.SaveEquipment(ctx.Request.Context(), ctx.PrincipalID, payload.Equipment)
 	if err != nil {
-		ctx.Unavailable(err)
+		ctx.Fail(err)
 		return
 	}
 	ctx.JSON(http.StatusOK, map[string]any{"equipment": equipment})
@@ -316,11 +316,11 @@ func handleDivesPDFExport(ctx *Context) {
 func handleCSVImportPost(ctx *Context) {
 	body, err := io.ReadAll(ctx.Request.Body)
 	if err != nil {
-		ctx.Error(http.StatusBadRequest, "Invalid CSV import request body")
+		ctx.RejectBody(err, "Invalid CSV import request body")
 		return
 	}
 	csvText := string(body)
-	if strings.HasPrefix(ctx.Request.Header.Get("Content-Type"), "application/json") {
+	if requestMediaType(ctx.Request) == "application/json" {
 		var payload map[string]any
 		if err := json.Unmarshal(body, &payload); err != nil {
 			ctx.Error(http.StatusBadRequest, "Invalid CSV import request body")
@@ -367,7 +367,7 @@ func handleCSVImportPost(ctx *Context) {
 func handleSubsurfaceImportPost(ctx *Context) {
 	body, err := io.ReadAll(ctx.Request.Body)
 	if err != nil {
-		ctx.Error(http.StatusBadRequest, "Invalid Subsurface import request body")
+		ctx.RejectBody(err, "Invalid Subsurface import request body")
 		return
 	}
 	exportText, err := importers.DecodeSubsurfaceExport(body, ctx.Server.cfg.MaxSubsurfaceImportBytes)
@@ -462,7 +462,12 @@ func handleBackupExport(ctx *Context) {
 			continue
 		}
 		filename, contentType, data, err := db.GetProfileLicensePDF(ctx.Request.Context(), ctx.PrincipalID, licenseID)
-		if err == nil && data != nil {
+		if err != nil {
+			// A backup that silently drops a license PDF looks complete but is not.
+			ctx.Unavailable(err)
+			return
+		}
+		if data != nil {
 			licenseDocuments = append(licenseDocuments, map[string]any{"license_id": licenseID, "filename": filename, "content_type": contentType, "data_b64": base64.StdEncoding.EncodeToString(data)})
 		}
 	}
@@ -484,11 +489,11 @@ func handleBackupImport(ctx *Context) {
 	}
 	body, err := io.ReadAll(ctx.Request.Body)
 	if err != nil {
-		ctx.Error(http.StatusBadRequest, "Invalid backup body")
+		ctx.RejectBody(err, "Invalid backup body")
 		return
 	}
 	var payload map[string]any
-	if strings.Contains(ctx.Request.Header.Get("Content-Type"), "zip") {
+	if strings.Contains(requestMediaType(ctx.Request), "zip") {
 		payload, err = readBackupZIPPayload(body, ctx.Server.cfg.MaxBackupImportBytes)
 		if err != nil {
 			ctx.Error(http.StatusBadRequest, err.Error())
@@ -513,14 +518,14 @@ func handleBackupImport(ctx *Context) {
 	profile := mapValue(payload["profile"])
 	if len(profile) > 0 {
 		if _, err := db.SaveUserProfile(ctx.Request.Context(), ctx.PrincipalID, profile); err != nil {
-			ctx.Unavailable(err)
+			ctx.Fail(err)
 			return
 		}
 	}
 	equipmentImported := 0
 	if equipment, ok := payload["equipment"].([]any); ok {
 		if _, err := db.SaveEquipment(ctx.Request.Context(), ctx.PrincipalID, equipment); err != nil {
-			ctx.Unavailable(err)
+			ctx.Fail(err)
 			return
 		}
 		equipmentImported = len(equipment)
@@ -582,7 +587,7 @@ func handleBackupImport(ctx *Context) {
 			}
 			profile, err := db.SaveProfileLicensePDF(ctx.Request.Context(), ctx.PrincipalID, licenseID, filename, contentType, data)
 			if err != nil {
-				ctx.Unavailable(err)
+				ctx.Fail(err)
 				return
 			}
 			if profile == nil {
@@ -646,6 +651,17 @@ func decodePDFPayload(filename string, contentType string, dataB64 string) (stri
 		filename += ".pdf"
 	}
 	return filename, "application/pdf", data, nil
+}
+
+// diveListLimit is the page size GET /api/dives uses and reports. It is never
+// 0: the store would treat 0 as its own default while the response said 0, and
+// clients that page with offset += limit would never advance.
+func diveListLimit(value string, maxValue int) int {
+	limit := parseQueryInt(value, 100, maxValue)
+	if limit <= 0 {
+		return parseQueryInt("", 100, maxValue)
+	}
+	return limit
 }
 
 func parseQueryInt(value string, fallback int, maxValue int) int {

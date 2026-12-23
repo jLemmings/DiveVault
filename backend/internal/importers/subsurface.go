@@ -192,14 +192,14 @@ func walkXML(node xmlNode, visit func(xmlNode)) {
 
 func localXMLName(node xmlNode) string { return strings.ToLower(node.XMLName.Local) }
 
+// attr returns the first of names (in the order given, which is their
+// priority) that node has, regardless of attribute order in the document.
 func attr(node xmlNode, names ...string) string {
-	wanted := map[string]bool{}
 	for _, name := range names {
-		wanted[strings.ToLower(name)] = true
-	}
-	for _, attr := range node.Attrs {
-		if wanted[strings.ToLower(attr.Name.Local)] {
-			return strings.TrimSpace(attr.Value)
+		for _, attr := range node.Attrs {
+			if strings.EqualFold(attr.Name.Local, name) {
+				return strings.TrimSpace(attr.Value)
+			}
 		}
 	}
 	return ""
