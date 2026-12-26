@@ -20,7 +20,7 @@
     "test:ui": "playwright test --ui"
   },
   "dependencies": {
-    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/archivo": "^6.0.0",
     "@nuxt/ui": "^4.13.3",
     "leaflet": "^1.9.4",
     "nuxt": "^4.7.1",
