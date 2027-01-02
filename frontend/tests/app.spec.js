@@ -227,7 +227,8 @@ test("steps between dives and asks before deleting one", async ({ page }) => {
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Delete dive" }).click();
   const question = page.getByRole("alertdialog", { name: "Delete this dive?" });
-  await expect(question).toContainText("Delete Blue Hole on 15 Mar from your logbook?");
+  // The year is shown once the dive is not from the current year.
+  await expect(question).toContainText(/Delete Blue Hole on 15 Mar( 2026)? from your logbook\?/);
   await question.getByRole("button", { name: "Cancel" }).click();
   await expect(question).toHaveCount(0);
   await expect(page).toHaveURL(/\/logs\/101$/);
