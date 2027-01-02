@@ -36,13 +36,43 @@ type Dive struct {
 	RawSHA256       string         `json:"raw_sha256,omitempty"`
 	RawDataB64      string         `json:"raw_data_b64,omitempty"`
 	Samples         []any          `json:"samples,omitempty"`
-	SampleCount     int            `json:"sample_count"`
-	ImportedAt      string         `json:"imported_at"`
+	// SamplePreview is a few samples for drawing a small profile in lists,
+	// sent instead of Samples; GET /api/dives/{id}/samples has them all.
+	SamplePreview []any  `json:"sample_preview,omitempty"`
+	SampleCount   int    `json:"sample_count"`
+	ImportedAt    string `json:"imported_at"`
+}
+
+// sampleMode says how much of a dive's samples a read returns.
+type sampleMode int
+
+const (
+	noSamples sampleMode = iota
+	previewSamples
+	allSamples
+)
+
+func sampleModeFor(includeSamples bool, otherwise sampleMode) sampleMode {
+	if includeSamples {
+		return allSamples
+	}
+	return otherwise
+}
+
+// diveColumns lists the dive columns scanDives reads. Raw data is only read
+// when it is returned: it is the largest column and most reads never need it.
+func diveColumns(includeRawData bool) string {
+	raw := "NULL::bytea AS raw_data"
+	if includeRawData {
+		raw = "raw_data"
+	}
+	return `id, user_id, vendor, product, fingerprint_hex, dive_uid, started_at, duration_seconds, duration_ms,
+               max_depth_m, avg_depth_m, import_payload_json, fields_json, raw_sha256, ` + raw + `, samples_json, imported_at`
 }
 
 func (db *DB) GetDeviceState(ctx context.Context, userID string, vendor string, product string) (DeviceState, error) {
 	state := DeviceState{UserID: cleanText(userID), Vendor: cleanText(vendor), Product: cleanText(product), UpdatedAt: ""}
-	err := db.pool.QueryRow(ctx, `
+	err := db.conn().QueryRow(ctx, `
         SELECT fingerprint_hex, updated_at FROM device_state
         WHERE user_id=$1 AND vendor=$2 AND product=$3
     `, state.UserID, state.Vendor, state.Product).Scan(&state.FingerprintHex, &state.UpdatedAt)
@@ -53,7 +83,7 @@ func (db *DB) GetDeviceState(ctx context.Context, userID string, vendor string, 
 }
 
 func (db *DB) SaveDeviceState(ctx context.Context, userID string, vendor string, product string, fingerprintHex *string) error {
-	_, err := db.pool.Exec(ctx, `
+	_, err := db.conn().Exec(ctx, `
         INSERT INTO device_state(user_id, vendor, product, fingerprint_hex, updated_at)
         VALUES ($1, $2, $3, $4, $5)
         ON CONFLICT (user_id, vendor, product)
@@ -63,6 +93,14 @@ func (db *DB) SaveDeviceState(ctx context.Context, userID string, vendor string,
 }
 
 func (db *DB) InsertDiveRecord(ctx context.Context, userID string, payload map[string]any) (bool, error) {
+	return db.insertDive(ctx, userID, payload, nil)
+}
+
+// insertDive saves a dive. importPayload is what the dive was imported from;
+// when nil it is the payload itself, as for a new upload. A restored dive
+// passes the import payload its backup holds, so restoring does not nest the
+// exported record inside it.
+func (db *DB) insertDive(ctx context.Context, userID string, payload map[string]any, importPayload map[string]any) (bool, error) {
 	rawB64, _ := payload["raw_data_b64"].(string)
 	rawData, err := base64.StdEncoding.DecodeString(rawB64)
 	if err != nil {
@@ -70,13 +108,15 @@ func (db *DB) InsertDiveRecord(ctx context.Context, userID string, payload map[s
 	}
 	fields := mapValue(payload["fields"])
 	samples := sliceValue(payload["samples"])
-	importPayload := cloneMap(payload)
-	delete(importPayload, "raw_data_b64")
-	if _, ok := importPayload["fields"]; !ok {
-		importPayload["fields"] = fields
-	}
-	if _, ok := importPayload["samples"]; !ok {
-		importPayload["samples"] = samples
+	if importPayload == nil {
+		importPayload = cloneMap(payload)
+		delete(importPayload, "raw_data_b64")
+		if _, ok := importPayload["fields"]; !ok {
+			importPayload["fields"] = fields
+		}
+		if _, ok := importPayload["samples"]; !ok {
+			importPayload["samples"] = samples
+		}
 	}
 	fieldsJSON, _ := json.Marshal(fields)
 	samplesJSON, _ := json.Marshal(samples)
@@ -92,7 +132,7 @@ func (db *DB) InsertDiveRecord(ctx context.Context, userID string, payload map[s
 	if importedAt == "" {
 		importedAt = nowISO()
 	}
-	tag, err := db.pool.Exec(ctx, `
+	tag, err := db.conn().Exec(ctx, `
         INSERT INTO dives(user_id, vendor, product, fingerprint_hex, dive_uid, started_at, duration_seconds, duration_ms, max_depth_m, avg_depth_m, import_payload_json, fields_json, raw_sha256, raw_data, samples_json, imported_at)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
         ON CONFLICT (user_id, dive_uid) DO NOTHING
@@ -129,7 +169,7 @@ func diveMetricsFromPayload(payload map[string]any) diveMetrics {
 
 func (db *DB) GetDiveIDByUID(ctx context.Context, userID string, diveUID string) (*int64, error) {
 	var id int64
-	err := db.pool.QueryRow(ctx, "SELECT id FROM dives WHERE user_id=$1 AND dive_uid=$2", cleanText(userID), cleanText(diveUID)).Scan(&id)
+	err := db.conn().QueryRow(ctx, "SELECT id FROM dives WHERE user_id=$1 AND dive_uid=$2", cleanText(userID), cleanText(diveUID)).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -144,50 +184,61 @@ func (db *DB) ListDives(ctx context.Context, userID string, includeSamples bool,
 		offset = 0
 	}
 	var total int
-	if err := db.pool.QueryRow(ctx, "SELECT COUNT(*) FROM dives WHERE user_id=$1", cleanText(userID)).Scan(&total); err != nil {
+	if err := db.conn().QueryRow(ctx, "SELECT COUNT(*) FROM dives WHERE user_id=$1", cleanText(userID)).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := db.pool.Query(ctx, `
-        SELECT id, user_id, vendor, product, fingerprint_hex, dive_uid, started_at, duration_seconds, duration_ms,
-               max_depth_m, avg_depth_m, import_payload_json, fields_json, raw_sha256, raw_data, samples_json, imported_at
+	rows, err := db.conn().Query(ctx, `
+        SELECT `+diveColumns(includeRawData)+`
         FROM dives WHERE user_id=$1 ORDER BY started_at DESC NULLS LAST, id DESC LIMIT $2 OFFSET $3
     `, cleanText(userID), limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}
 	defer rows.Close()
-	dives, err := scanDives(rows, includeSamples, includeRawData)
+	dives, err := scanDives(rows, sampleModeFor(includeSamples, previewSamples), includeRawData)
 	return dives, total, err
 }
 
 func (db *DB) ListAllDives(ctx context.Context, userID string, includeSamples bool, includeRawData bool) ([]Dive, error) {
-	rows, err := db.pool.Query(ctx, `
-        SELECT id, user_id, vendor, product, fingerprint_hex, dive_uid, started_at, duration_seconds, duration_ms,
-               max_depth_m, avg_depth_m, import_payload_json, fields_json, raw_sha256, raw_data, samples_json, imported_at
+	rows, err := db.conn().Query(ctx, `
+        SELECT `+diveColumns(includeRawData)+`
         FROM dives WHERE user_id=$1 ORDER BY started_at DESC NULLS LAST, id DESC
     `, cleanText(userID))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	return scanDives(rows, includeSamples, includeRawData)
+	return scanDives(rows, sampleModeFor(includeSamples, noSamples), includeRawData)
 }
 
 func (db *DB) GetDive(ctx context.Context, userID string, diveID int64, includeRawData bool) (*Dive, error) {
-	rows, err := db.pool.Query(ctx, `
-        SELECT id, user_id, vendor, product, fingerprint_hex, dive_uid, started_at, duration_seconds, duration_ms,
-               max_depth_m, avg_depth_m, import_payload_json, fields_json, raw_sha256, raw_data, samples_json, imported_at
+	rows, err := db.conn().Query(ctx, `
+        SELECT `+diveColumns(includeRawData)+`
         FROM dives WHERE user_id=$1 AND id=$2
     `, cleanText(userID), diveID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	dives, err := scanDives(rows, true, includeRawData)
+	dives, err := scanDives(rows, allSamples, includeRawData)
 	if err != nil || len(dives) == 0 {
 		return nil, err
 	}
 	return &dives[0], nil
+}
+
+// GetDiveSamples returns every sample of one dive; found is false when the
+// account has no such dive.
+func (db *DB) GetDiveSamples(ctx context.Context, userID string, diveID int64) (samples []any, found bool, err error) {
+	var body []byte
+	err = db.conn().QueryRow(ctx, "SELECT samples_json FROM dives WHERE user_id=$1 AND id=$2", cleanText(userID), diveID).Scan(&body)
+	if isNoRows(err) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return decodeSlice(body), true, nil
 }
 
 func (db *DB) UpdateDiveLogbook(ctx context.Context, userID string, diveID int64, payload map[string]any) (*Dive, error) {
@@ -206,7 +257,7 @@ func (db *DB) UpdateDiveLogbook(ctx context.Context, userID string, diveID int64
 	}
 	fields["logbook"] = logbook
 	fieldsJSON, _ := json.Marshal(fields)
-	_, err = db.pool.Exec(ctx, "UPDATE dives SET fields_json=$1 WHERE user_id=$2 AND id=$3", fieldsJSON, cleanText(userID), diveID)
+	_, err = db.conn().Exec(ctx, "UPDATE dives SET fields_json=$1 WHERE user_id=$2 AND id=$3", fieldsJSON, cleanText(userID), diveID)
 	if err != nil {
 		return nil, err
 	}
@@ -214,11 +265,11 @@ func (db *DB) UpdateDiveLogbook(ctx context.Context, userID string, diveID int64
 }
 
 func (db *DB) DeleteDive(ctx context.Context, userID string, diveID int64) (bool, error) {
-	tag, err := db.pool.Exec(ctx, "DELETE FROM dives WHERE user_id=$1 AND id=$2", cleanText(userID), diveID)
+	tag, err := db.conn().Exec(ctx, "DELETE FROM dives WHERE user_id=$1 AND id=$2", cleanText(userID), diveID)
 	return tag.RowsAffected() > 0, err
 }
 
-func scanDives(rows pgx.Rows, includeSamples bool, includeRawData bool) ([]Dive, error) {
+func scanDives(rows pgx.Rows, samplesMode sampleMode, includeRawData bool) ([]Dive, error) {
 	dives := []Dive{}
 	for rows.Next() {
 		var dive Dive
@@ -231,8 +282,11 @@ func scanDives(rows pgx.Rows, includeSamples bool, includeRawData bool) ([]Dive,
 		dive.Fields = decodeMap(fieldsJSON)
 		samples := decodeSlice(samplesJSON)
 		dive.SampleCount = len(samples)
-		if includeSamples {
+		switch samplesMode {
+		case allSamples:
 			dive.Samples = samples
+		case previewSamples:
+			dive.SamplePreview = samplePreview(samples, samplePreviewPoints)
 		}
 		if includeRawData {
 			dive.RawDataB64 = base64.StdEncoding.EncodeToString(rawData)
@@ -264,7 +318,7 @@ func (db *DB) GetUserProfile(ctx context.Context, userID string) (map[string]any
 	var name, email, publicSlug string
 	var publicEnabled, equipmentSelection bool
 	var logbookDisplayJSON, requiredJSON []byte
-	err := db.pool.QueryRow(ctx, `
+	err := db.conn().QueryRow(ctx, `
         SELECT name, email, public_dives_enabled, public_slug, logbook_display_fields_json, required_logbook_fields_json, equipment_selection_enabled
         FROM user_profile WHERE user_id=$1
     `, cleanText(userID)).Scan(&name, &email, &publicEnabled, &publicSlug, &logbookDisplayJSON, &requiredJSON, &equipmentSelection)
@@ -310,7 +364,7 @@ func (db *DB) SaveUserProfile(ctx context.Context, userID string, payload map[st
 	equipmentSelection := boolOrExisting(payload["equipment_selection_enabled"], existing["equipment_selection_enabled"])
 	displayJSON, _ := json.Marshal(valueOr(payload["logbook_display_fields"], existing["logbook_display_fields"]))
 	requiredJSON, _ := json.Marshal(valueOr(payload["required_logbook_fields"], existing["required_logbook_fields"]))
-	tx, err := db.pool.Begin(ctx)
+	tx, err := db.conn().Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -356,7 +410,7 @@ func (db *DB) SaveUserProfile(ctx context.Context, userID string, payload map[st
 func (db *DB) GetProfileLicensePDF(ctx context.Context, userID string, licenseID string) (string, string, []byte, error) {
 	var filename, contentType string
 	var data []byte
-	err := db.pool.QueryRow(ctx, `
+	err := db.conn().QueryRow(ctx, `
         SELECT filename, content_type, pdf_data FROM user_profile_license_documents
         WHERE user_id=$1 AND license_id=$2
     `, cleanText(userID), cleanText(licenseID)).Scan(&filename, &contentType, &data)
@@ -368,14 +422,14 @@ func (db *DB) GetProfileLicensePDF(ctx context.Context, userID string, licenseID
 
 func (db *DB) SaveProfileLicensePDF(ctx context.Context, userID string, licenseID string, filename string, contentType string, data []byte) (map[string]any, error) {
 	var exists int
-	err := db.pool.QueryRow(ctx, "SELECT 1 FROM user_profile_licenses WHERE user_id=$1 AND license_id=$2", cleanText(userID), cleanText(licenseID)).Scan(&exists)
+	err := db.conn().QueryRow(ctx, "SELECT 1 FROM user_profile_licenses WHERE user_id=$1 AND license_id=$2", cleanText(userID), cleanText(licenseID)).Scan(&exists)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	_, err = db.pool.Exec(ctx, `
+	_, err = db.conn().Exec(ctx, `
         INSERT INTO user_profile_license_documents(user_id, license_id, filename, content_type, pdf_data, uploaded_at)
         VALUES ($1, $2, $3, $4, $5, $6)
         ON CONFLICT (user_id, license_id)
@@ -385,100 +439,6 @@ func (db *DB) SaveProfileLicensePDF(ctx context.Context, userID string, licenseI
 		return nil, err
 	}
 	return db.GetUserProfile(ctx, userID)
-}
-
-func (db *DB) PublicProfile(ctx context.Context, slug string) (map[string]any, []Dive, error) {
-	var userID string
-	err := db.pool.QueryRow(ctx, `
-        SELECT p.user_id FROM user_profile p
-        WHERE p.public_dives_enabled=TRUE AND p.public_slug=$1
-          AND NOT EXISTS (SELECT 1 FROM auth_users a WHERE a.id=p.user_id AND a.is_active=FALSE)
-    `, cleanText(slug)).Scan(&userID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil, nil
-	}
-	if err != nil {
-		return nil, nil, err
-	}
-	profile, err := db.GetUserProfile(ctx, userID)
-	if err != nil {
-		return nil, nil, err
-	}
-	// Only fields that are meant to be public leave the server: no user id,
-	// email, licenses, buddy/guide/site directories or preferences.
-	publicProfile := map[string]any{
-		"name":                   profile["name"],
-		"public_slug":            profile["public_slug"],
-		"public_dives_enabled":   profile["public_dives_enabled"],
-		"logbook_display_fields": profile["logbook_display_fields"],
-	}
-	dives, err := db.ListAllDives(ctx, userID, false, false)
-	if err != nil {
-		return nil, nil, err
-	}
-	return publicProfile, publishedDives(dives), nil
-}
-
-// publishedDives keeps only dives the owner has committed to their logbook and
-// strips private data from them. Imported dives still waiting for review may
-// hold notes, buddy names and locations the owner has not checked yet.
-func publishedDives(dives []Dive) []Dive {
-	published := make([]Dive, 0, len(dives))
-	for _, dive := range dives {
-		if !isCommittedDive(dive) {
-			continue
-		}
-		published = append(published, publicDive(dive))
-	}
-	return published
-}
-
-// isCommittedDive matches the frontend's isCommittedDive: a dive is part of
-// the logbook once its logbook status is "complete".
-func isCommittedDive(dive Dive) bool {
-	return stringValue(mapValue(dive.Fields["logbook"])["status"]) == "complete"
-}
-
-// publicDive strips identifiers and raw import data from a published dive.
-func publicDive(dive Dive) Dive {
-	dive.UserID = ""
-	dive.FingerprintHex = nil
-	dive.DiveUID = ""
-	dive.RawSHA256 = ""
-	dive.RawDataB64 = ""
-	dive.ImportPayload = nil
-	dive.Samples = nil
-	dive.Fields = publicDiveFields(dive.Fields)
-	return dive
-}
-
-// privateLogbookFields are logbook entries the public dive view never shows:
-// the equipment used, including serial numbers in older snapshots.
-var privateLogbookFields = []string{"equipment_ids", "equipment_snapshot"}
-
-// publicDiveFields returns a copy of fields without private logbook entries.
-func publicDiveFields(fields map[string]any) map[string]any {
-	if fields == nil {
-		return nil
-	}
-	copied := make(map[string]any, len(fields))
-	for key, value := range fields {
-		copied[key] = value
-	}
-	for _, key := range privateLogbookFields {
-		delete(copied, key)
-	}
-	if logbook, ok := fields["logbook"].(map[string]any); ok {
-		publicLogbook := make(map[string]any, len(logbook))
-		for key, value := range logbook {
-			publicLogbook[key] = value
-		}
-		for _, key := range privateLogbookFields {
-			delete(publicLogbook, key)
-		}
-		copied["logbook"] = publicLogbook
-	}
-	return copied
 }
 
 func replaceProfileCollection(ctx context.Context, tx pgx.Tx, table string, idColumn string, userID string, entries []any, columns []string) error {
@@ -513,7 +473,7 @@ func replaceProfileCollection(ctx context.Context, tx pgx.Tx, table string, idCo
 }
 
 func (db *DB) listCollection(ctx context.Context, table string, idColumn string, userID string) ([]any, error) {
-	rows, err := db.pool.Query(ctx, "SELECT row_to_json(t) FROM (SELECT * FROM "+table+" WHERE user_id=$1 ORDER BY "+idColumn+") t", cleanText(userID))
+	rows, err := db.conn().Query(ctx, "SELECT row_to_json(t) FROM (SELECT * FROM "+table+" WHERE user_id=$1 ORDER BY "+idColumn+") t", cleanText(userID))
 	if err != nil {
 		return nil, err
 	}
@@ -532,7 +492,7 @@ func (db *DB) listCollection(ctx context.Context, table string, idColumn string,
 }
 
 func (db *DB) ListDeviceStates(ctx context.Context, userID string) ([]DeviceState, error) {
-	rows, err := db.pool.Query(ctx, `
+	rows, err := db.conn().Query(ctx, `
         SELECT user_id, vendor, product, fingerprint_hex, updated_at
         FROM device_state WHERE user_id=$1 ORDER BY vendor, product
     `, cleanText(userID))
@@ -552,7 +512,7 @@ func (db *DB) ListDeviceStates(ctx context.Context, userID string) ([]DeviceStat
 }
 
 func (db *DB) ListEquipment(ctx context.Context, userID string) ([]map[string]any, error) {
-	rows, err := db.pool.Query(ctx, "SELECT row_to_json(t) FROM (SELECT * FROM user_equipment WHERE user_id=$1 ORDER BY name, equipment_id) t", cleanText(userID))
+	rows, err := db.conn().Query(ctx, "SELECT row_to_json(t) FROM (SELECT * FROM user_equipment WHERE user_id=$1 ORDER BY name, equipment_id) t", cleanText(userID))
 	if err != nil {
 		return nil, err
 	}
@@ -571,7 +531,7 @@ func (db *DB) ListEquipment(ctx context.Context, userID string) ([]map[string]an
 }
 
 func (db *DB) SaveEquipment(ctx context.Context, userID string, entries []any) ([]map[string]any, error) {
-	tx, err := db.pool.Begin(ctx)
+	tx, err := db.conn().Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -580,16 +540,7 @@ func (db *DB) SaveEquipment(ctx context.Context, userID string, entries []any) (
 		return nil, err
 	}
 	for _, entry := range entries {
-		item := mapValue(entry)
-		id := stringValue(valueOr(item["id"], item["equipment_id"]))
-		if id == "" {
-			id = "equipment_" + time.Now().UTC().Format("20060102150405.000000000")
-		}
-		_, err := tx.Exec(ctx, `
-            INSERT INTO user_equipment(user_id, equipment_id, name, category, icon, type, year_bought, vendor, brand, model, serial, warranty, next_service_due, service_interval_months, last_service_date, max_dives_before_service, track_service, service_tag, is_default, is_standard, last_serviced_at, last_service_dive_count, updated_at)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
-        `, cleanText(userID), id, stringValue(item["name"]), stringValue(item["category"]), stringValue(item["icon"]), stringValue(item["type"]), nullableInt64(item["year_bought"]), stringValue(item["vendor"]), stringValue(item["brand"]), stringValue(item["model"]), stringValue(item["serial"]), stringValue(item["warranty"]), stringValue(item["next_service_due"]), nullableInt64(item["service_interval_months"]), stringValue(item["last_service_date"]), nullableInt64(item["max_dives_before_service"]), boolOrExisting(item["track_service"], true), stringValue(item["service_tag"]), boolOrExisting(item["is_default"], false), boolOrExisting(item["is_standard"], false), nullableString(item["last_serviced_at"]), intValue(item["last_service_dive_count"]), nowISO())
-		if err != nil {
+		if err := insertEquipment(ctx, tx, userID, mapValue(entry)); err != nil {
 			return nil, err
 		}
 	}
@@ -599,8 +550,25 @@ func (db *DB) SaveEquipment(ctx context.Context, userID string, entries []any) (
 	return db.ListEquipment(ctx, userID)
 }
 
+// insertEquipment adds one equipment item. An item without an id gets one.
+func insertEquipment(ctx context.Context, q querier, userID string, item map[string]any) error {
+	id := equipmentID(item)
+	if id == "" {
+		id = "equipment_" + time.Now().UTC().Format("20060102150405.000000000")
+	}
+	_, err := q.Exec(ctx, `
+        INSERT INTO user_equipment(user_id, equipment_id, name, category, icon, type, year_bought, vendor, brand, model, serial, warranty, next_service_due, service_interval_months, last_service_date, max_dives_before_service, track_service, service_tag, is_default, is_standard, last_serviced_at, last_service_dive_count, updated_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
+    `, cleanText(userID), id, stringValue(item["name"]), stringValue(item["category"]), stringValue(item["icon"]), stringValue(item["type"]), nullableInt64(item["year_bought"]), stringValue(item["vendor"]), stringValue(item["brand"]), stringValue(item["model"]), stringValue(item["serial"]), stringValue(item["warranty"]), stringValue(item["next_service_due"]), nullableInt64(item["service_interval_months"]), stringValue(item["last_service_date"]), nullableInt64(item["max_dives_before_service"]), boolOrExisting(item["track_service"], true), stringValue(item["service_tag"]), boolOrExisting(item["is_default"], false), boolOrExisting(item["is_standard"], false), nullableString(item["last_serviced_at"]), intValue(item["last_service_dive_count"]), nowISO())
+	return err
+}
+
+func equipmentID(item map[string]any) string {
+	return stringValue(valueOr(item["id"], item["equipment_id"]))
+}
+
 func (db *DB) MarkEquipmentServiced(ctx context.Context, userID string, equipmentID string) (map[string]any, error) {
-	tag, err := db.pool.Exec(ctx, `
+	tag, err := db.conn().Exec(ctx, `
         UPDATE user_equipment SET last_serviced_at=$1, last_service_dive_count=0, updated_at=$1
         WHERE user_id=$2 AND equipment_id=$3
     `, nowISO(), cleanText(userID), cleanText(equipmentID))

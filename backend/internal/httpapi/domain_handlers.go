@@ -16,6 +16,7 @@ import (
 	"github.com/jlemmings/divevault/backend/internal/exports"
 	"github.com/jlemmings/divevault/backend/internal/geocode"
 	"github.com/jlemmings/divevault/backend/internal/importers"
+	"github.com/jlemmings/divevault/backend/internal/store"
 )
 
 func handleDeviceStateGet(ctx *Context) {
@@ -90,6 +91,26 @@ func handleDiveGet(ctx *Context) {
 		return
 	}
 	ctx.JSON(http.StatusOK, dive)
+}
+
+// handleDiveSamplesGet returns every sample of one dive. Dive lists send only
+// a preview, so the app asks for these when a dive is opened.
+func handleDiveSamplesGet(ctx *Context) {
+	diveID, ok := pathInt64(ctx.Params["id"])
+	if !ok {
+		ctx.Error(http.StatusNotFound, "Dive not found")
+		return
+	}
+	samples, found, err := ctx.Server.db.GetDiveSamples(ctx.Request.Context(), ctx.PrincipalID, diveID)
+	if err != nil {
+		ctx.Unavailable(err)
+		return
+	}
+	if !found {
+		ctx.Error(http.StatusNotFound, "Dive not found")
+		return
+	}
+	ctx.JSON(http.StatusOK, map[string]any{"id": diveID, "samples": samples, "sample_count": len(samples)})
 }
 
 func handleDivePost(ctx *Context) {
@@ -192,7 +213,7 @@ func handlePublicProfileGet(ctx *Context) {
 		ctx.Unavailable(err)
 		return
 	}
-	profile, dives, err := db.PublicProfile(ctx.Request.Context(), slug)
+	profile, dives, total, err := db.PublicProfile(ctx.Request.Context(), slug, maxPublicDives)
 	if err != nil {
 		ctx.Unavailable(err)
 		return
@@ -201,16 +222,11 @@ func handlePublicProfileGet(ctx *Context) {
 		ctx.Error(http.StatusNotFound, "Public dive profile not found")
 		return
 	}
-	stats := summarizeDives(dives)
-	total := len(dives)
-	if total > maxPublicDives {
-		dives = dives[:maxPublicDives]
-	}
-	ctx.JSON(http.StatusOK, map[string]any{"diver": profile, "dives": dives, "stats": stats, "total": total})
+	ctx.JSON(http.StatusOK, map[string]any{"diver": profile, "dives": dives, "stats": map[string]any{"totalDives": total}, "total": total})
 }
 
 // maxPublicDives caps the dives returned by the unauthenticated public
-// profile endpoint; stats still cover every published dive.
+// profile endpoint; total and stats still count every published dive.
 const maxPublicDives = 500
 
 func handleProfileLicenseGet(ctx *Context) {
@@ -477,14 +493,45 @@ func handleBackupExport(ctx *Context) {
 		ctx.Error(http.StatusInternalServerError, "Backup export failed")
 		return
 	}
+	sizes, err := backupArchiveSizes(body)
+	if err != nil {
+		ctx.Error(http.StatusInternalServerError, "Backup export failed")
+		return
+	}
+	// The backup is always handed over: it is the user's data. The headers
+	// say whether this server could restore it, so the app can warn first.
+	limits := ctx.Server.backupLimits()
 	filename := exports.AttachmentFilename("divevault-backup-" + exports.TimestampSlug() + ".zip")
-	writeBytes(ctx.ResponseWriter, ctx.Server.cfg.CORSOrigin, http.StatusOK, body, "application/zip", map[string]string{"Content-Disposition": contentDisposition("attachment", filename), "Cache-Control": "no-store"})
+	writeBytes(ctx.ResponseWriter, ctx.Server.cfg.CORSOrigin, http.StatusOK, body, "application/zip", map[string]string{
+		"Content-Disposition":                   contentDisposition("attachment", filename),
+		"Cache-Control":                         "no-store",
+		"X-DiveVault-Backup-Expanded-Bytes":     strconv.FormatInt(sizes.ExpandedBytes, 10),
+		"X-DiveVault-Backup-Max-Import-Bytes":   strconv.FormatInt(limits.MaxImportBytes, 10),
+		"X-DiveVault-Backup-Max-Expanded-Bytes": strconv.FormatInt(limits.MaxExpandedBytes, 10),
+		"X-DiveVault-Backup-Restorable":         strconv.FormatBool(limits.restorable(sizes)),
+		// A frontend on another origin can only read headers listed here.
+		"Access-Control-Expose-Headers": "Content-Disposition, X-DiveVault-Backup-Expanded-Bytes, X-DiveVault-Backup-Max-Import-Bytes, X-DiveVault-Backup-Max-Expanded-Bytes, X-DiveVault-Backup-Restorable",
+	})
 }
 
+func (s *Server) backupLimits() backupLimits {
+	return backupLimits{MaxImportBytes: s.cfg.MaxBackupImportBytes, MaxExpandedBytes: s.cfg.MaxBackupExpandedBytes}
+}
+
+// handleBackupImport restores a backup. ?mode=merge (the default) adds what
+// the account is missing, ?mode=replace makes the account match the backup and
+// ?mode=preview reports what each would do without writing anything. The
+// whole archive is checked before the restore starts, and the restore is one
+// transaction, so a failed restore changes nothing.
 func handleBackupImport(ctx *Context) {
 	db, err := ctx.Server.requireDB()
 	if err != nil {
 		ctx.Unavailable(err)
+		return
+	}
+	mode, ok := store.ParseRestoreMode(ctx.Request.URL.Query().Get("mode"))
+	if !ok {
+		ctx.Error(http.StatusBadRequest, "mode must be preview, merge or replace")
 		return
 	}
 	body, err := io.ReadAll(ctx.Request.Body)
@@ -494,7 +541,7 @@ func handleBackupImport(ctx *Context) {
 	}
 	var payload map[string]any
 	if strings.Contains(requestMediaType(ctx.Request), "zip") {
-		payload, err = readBackupZIPPayload(body, ctx.Server.cfg.MaxBackupImportBytes)
+		payload, err = readBackupZIPPayload(body, ctx.Server.cfg.MaxBackupExpandedBytes)
 		if err != nil {
 			ctx.Error(http.StatusBadRequest, err.Error())
 			return
@@ -515,90 +562,17 @@ func handleBackupImport(ctx *Context) {
 		ctx.Error(http.StatusBadRequest, err.Error())
 		return
 	}
-	profile := mapValue(payload["profile"])
-	if len(profile) > 0 {
-		if _, err := db.SaveUserProfile(ctx.Request.Context(), ctx.PrincipalID, profile); err != nil {
-			ctx.Fail(err)
-			return
-		}
+	backup, err := backupFromPayload(payload)
+	if err != nil {
+		ctx.Error(http.StatusBadRequest, err.Error())
+		return
 	}
-	equipmentImported := 0
-	if equipment, ok := payload["equipment"].([]any); ok {
-		if _, err := db.SaveEquipment(ctx.Request.Context(), ctx.PrincipalID, equipment); err != nil {
-			ctx.Fail(err)
-			return
-		}
-		equipmentImported = len(equipment)
+	summary, err := db.RestoreBackup(ctx.Request.Context(), ctx.PrincipalID, backup, mode)
+	if err != nil {
+		ctx.Fail(err)
+		return
 	}
-	deviceStatesImported := 0
-	if states, ok := payload["device_states"].([]any); ok {
-		for _, state := range states {
-			item := mapValue(state)
-			vendor := stringAny(item["vendor"])
-			product := stringAny(item["product"])
-			if vendor == "" || product == "" {
-				ctx.Error(http.StatusBadRequest, "Backup device state is missing vendor or product")
-				return
-			}
-			fingerprint := nullableStringAny(item["fingerprint_hex"])
-			if err := db.SaveDeviceState(ctx.Request.Context(), ctx.PrincipalID, vendor, product, fingerprint); err != nil {
-				ctx.Unavailable(err)
-				return
-			}
-			deviceStatesImported++
-		}
-	}
-	inserted := 0
-	if dives, ok := payload["dives"].([]any); ok {
-		for _, dive := range dives {
-			itemBytes, err := json.Marshal(dive)
-			if err != nil {
-				ctx.Error(http.StatusBadRequest, "Backup dive must be a JSON object")
-				return
-			}
-			var item map[string]any
-			if err := json.Unmarshal(itemBytes, &item); err != nil {
-				ctx.Error(http.StatusBadRequest, "Backup dive must be a JSON object")
-				return
-			}
-			ok, err := db.InsertDiveRecord(ctx.Request.Context(), ctx.PrincipalID, item)
-			if err != nil {
-				ctx.Fail(err)
-				return
-			}
-			if ok {
-				inserted++
-			}
-		}
-	}
-	licenseDocumentsImported := 0
-	if documents, ok := payload["license_documents"].([]any); ok {
-		for _, document := range documents {
-			item := mapValue(document)
-			licenseID := stringAny(item["license_id"])
-			dataB64 := stringAny(item["data_b64"])
-			if licenseID == "" || dataB64 == "" {
-				continue
-			}
-			filename, contentType, data, err := decodePDFPayload(stringAny(item["filename"]), defaultString(stringAny(item["content_type"]), "application/pdf"), dataB64)
-			if err != nil {
-				ctx.Error(http.StatusBadRequest, err.Error())
-				return
-			}
-			profile, err := db.SaveProfileLicensePDF(ctx.Request.Context(), ctx.PrincipalID, licenseID, filename, contentType, data)
-			if err != nil {
-				ctx.Fail(err)
-				return
-			}
-			if profile == nil {
-				ctx.Error(http.StatusBadRequest, "License "+licenseID+" does not exist in the imported profile")
-				return
-			}
-			licenseDocumentsImported++
-		}
-	}
-	result := map[string]any{"summary": map[string]any{"dives_in_backup": len(sliceValue(payload["dives"])), "dives_inserted": inserted, "device_states_imported": deviceStatesImported, "equipment_imported": equipmentImported, "license_documents_imported": licenseDocumentsImported}}
-	ctx.JSON(http.StatusOK, result)
+	ctx.JSON(http.StatusOK, map[string]any{"summary": summary})
 }
 
 // contentDisposition safely encodes a (possibly user-supplied) filename.

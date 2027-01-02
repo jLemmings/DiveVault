@@ -1,6 +1,6 @@
 import { missingImportFields, normalizeRequiredLogbookFields, isCommittedDive } from "~/shared/utils/core.js";
 import { requireJson } from "~/shared/api/client.js";
-import { createDive, deleteDive as deleteDiveRequest, fetchAllDives } from "~/shared/api/dives.js";
+import { createDive, deleteDive as deleteDiveRequest, fetchAllDives, fetchDiveSamples } from "~/shared/api/dives.js";
 import {
   fetchEquipment as fetchEquipmentRequest,
   markEquipmentServiced as markEquipmentServicedRequest,
@@ -12,6 +12,17 @@ import { PATHS, divePath } from "~/routing/routes.js";
 import { siteOf } from "~/shared/utils/logbook.js";
 import { dayMonth } from "~/shared/utils/format.js";
 import { askToConfirm } from "~/shared/composables/confirm.js";
+
+// Samples never change once a dive is recorded, so a list read keeps those
+// already loaded for open dives instead of dropping back to the preview.
+function withLoadedSamples(dives, previous) {
+  const loaded = new Map(previous.filter((dive) => Array.isArray(dive.samples)).map((dive) => [String(dive.id), dive.samples]));
+  if (!loaded.size) return dives;
+  return dives.map((dive) => {
+    const samples = loaded.get(String(dive.id));
+    return samples && !Array.isArray(dive.samples) && samples.length === dive.sample_count ? { ...dive, samples } : dive;
+  });
+}
 
 // Loading and mutating dives, dive sites, profile and equipment data.
 export function createDiveDataMethods() {
@@ -299,7 +310,7 @@ export function createDiveDataMethods() {
           await this.fetchDives({ quiet: true });
           return;
         }
-        this.dives = dives;
+        this.dives = withLoadedSamples(dives, this.dives);
         this.diveTotal = total;
         this.error = "";
       } catch (error) {
@@ -311,6 +322,24 @@ export function createDiveDataMethods() {
         // Only the latest read ends the loading state; an older one that
         // returned early must not hide the spinner while the newer one runs.
         if (fetchNumber === this.diveFetchCount) this.loading = false;
+      }
+    },
+    // Lists only carry a preview of each dive's samples; an open dive loads
+    // them all once, for its full profile and readings.
+    async loadDiveSamples(diveId) {
+      const id = String(diveId ?? "");
+      const dive = this.dives.find((entry) => String(entry.id) === id);
+      if (!dive || Array.isArray(dive.samples) || !dive.sample_count || this.samplesLoading[id]) return;
+      this.samplesLoading = { ...this.samplesLoading, [id]: true };
+      try {
+        const samples = await fetchDiveSamples(this.apiClient(), id);
+        // Not a change to the list itself, so this does not go through setDivesLocally.
+        this.dives = this.dives.map((entry) => (String(entry.id) === id ? { ...entry, samples } : entry));
+      } catch {
+        // The preview still draws the profile; the next visit tries again.
+      } finally {
+        const { [id]: _done, ...rest } = this.samplesLoading;
+        this.samplesLoading = rest;
       }
     },
     async fetchProfileData() {

@@ -193,6 +193,16 @@ export default {
     // The switch saves at once; a new link name is saved with its own button.
     async saveSharing(enabled = this.sharing.enabled) {
       const before = this.sharing.enabled;
+      // What becomes public is said before anything is published.
+      if (enabled && !before) {
+        const confirmed = await askToConfirm({
+          title: this.$tx("Make your logbook public?"),
+          body: `${this.$tx("Visitors see your name and, for each dive in your logbook, its date, site, place, depth, time, gas and tank, buddy, guide, conditions and notes.")} ${this.$tx("Imports you haven't reviewed, your gear, cards, email and saved lists stay private.")}`,
+          action: this.$tx("Make it public"),
+          danger: false
+        });
+        if (!confirmed) return;
+      }
       this.sharing.enabled = enabled;
       this.sharingSaving = true;
       await this.run(async () => {
@@ -345,7 +355,14 @@ export default {
           :label="$tx('Anyone with the link can see my dives')"
           @update:model-value="saveSharing"
         />
-        <p v-if="sharing.enabled" class="soft small">{{ $tx("Dive notes, buddy and guide names can be seen too.") }}</p>
+        <p class="soft small">
+          {{
+            $tx(
+              "Visitors see your name and, for each dive in your logbook, its date, site, place, depth, time, gas and tank, buddy, guide, conditions and notes."
+            )
+          }}
+          {{ $tx("Imports you haven't reviewed, your gear, cards, email and saved lists stay private.") }}
+        </p>
         <UFormField :label="$tx('Link name')"><UInput v-model="sharing.slug" autocapitalize="none" :disabled="!loaded" /></UFormField>
         <p class="wrap-anywhere-text text-[14px]" :class="{ soft: !publicUrl || slugChanged }">
           {{ publicUrl && !slugChanged ? publicUrl : linkPreview }}

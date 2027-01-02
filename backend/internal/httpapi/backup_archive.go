@@ -9,17 +9,55 @@ import (
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/jlemmings/divevault/backend/internal/store"
 )
 
+// backupSizes are the two sizes a restore checks: the upload itself and, for a
+// ZIP, everything it unpacks to.
+type backupSizes struct {
+	CompressedBytes int64 `json:"compressed_bytes"`
+	ExpandedBytes   int64 `json:"expanded_bytes"`
+}
+
+// backupLimits are the sizes this server restores.
+type backupLimits struct {
+	MaxImportBytes   int64 `json:"max_import_bytes"`
+	MaxExpandedBytes int64 `json:"max_expanded_bytes"`
+}
+
+// restorable reports whether a backup of these sizes passes the import limits.
+// Export and import both use it, so every backup this server says it can
+// restore is one that the import accepts.
+func (limits backupLimits) restorable(sizes backupSizes) bool {
+	return sizes.CompressedBytes <= limits.MaxImportBytes && sizes.ExpandedBytes <= limits.MaxExpandedBytes
+}
+
+func zipExpandedBytes(reader *zip.Reader) int64 {
+	total := int64(0)
+	for _, file := range reader.File {
+		total += int64(file.UncompressedSize64)
+	}
+	return total
+}
+
+func backupArchiveSizes(body []byte) (backupSizes, error) {
+	reader, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+	if err != nil {
+		return backupSizes{}, err
+	}
+	return backupSizes{CompressedBytes: int64(len(body)), ExpandedBytes: zipExpandedBytes(reader)}, nil
+}
+
+// readBackupZIPPayload unpacks a ZIP backup of at most maxBytes unpacked.
 func readBackupZIPPayload(body []byte, maxBytes int64) (map[string]any, error) {
 	reader, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
 	if err != nil {
 		return nil, err
 	}
 	names := map[string]*zip.File{}
-	total := int64(0)
+	total := zipExpandedBytes(reader)
 	for _, file := range reader.File {
-		total += int64(file.UncompressedSize64)
 		if _, exists := names[file.Name]; exists {
 			return nil, errors.New("Backup archive contains duplicate path " + strconv.Quote(file.Name))
 		}
@@ -32,7 +70,7 @@ func readBackupZIPPayload(body []byte, maxBytes int64) (map[string]any, error) {
 		names[file.Name] = file
 	}
 	if total > maxBytes {
-		return nil, errors.New("Backup archive exceeds size limit")
+		return nil, errors.New("Backup archive unpacks to more than this server restores (" + strconv.FormatInt(total, 10) + " of " + strconv.FormatInt(maxBytes, 10) + " bytes)")
 	}
 	manifestName := "backup.json"
 	if names[manifestName] == nil {
@@ -130,4 +168,50 @@ func validateBackupPayload(payload map[string]any) error {
 		}
 	}
 	return nil
+}
+
+// backupFromPayload turns a validated backup.json into what the store
+// restores. Card PDFs are decoded here, so a bad file rejects the backup
+// before anything is written.
+func backupFromPayload(payload map[string]any) (store.Backup, error) {
+	backup := store.Backup{}
+	if profile, ok := payload["profile"].(map[string]any); ok && len(profile) > 0 {
+		backup.Profile = profile
+	}
+	if equipment, ok := payload["equipment"].([]any); ok {
+		backup.Equipment = make([]map[string]any, 0, len(equipment))
+		for index, entry := range equipment {
+			item, ok := entry.(map[string]any)
+			if !ok {
+				return store.Backup{}, errors.New("Backup equipment " + strconv.Itoa(index+1) + " must be an object")
+			}
+			backup.Equipment = append(backup.Equipment, item)
+		}
+	}
+	for _, state := range sliceValue(payload["device_states"]) {
+		item := mapValue(state)
+		backup.DeviceStates = append(backup.DeviceStates, store.BackupDeviceState{
+			Vendor:         stringAny(item["vendor"]),
+			Product:        stringAny(item["product"]),
+			FingerprintHex: nullableStringAny(item["fingerprint_hex"]),
+		})
+	}
+	for index, dive := range sliceValue(payload["dives"]) {
+		item, ok := dive.(map[string]any)
+		if !ok {
+			return store.Backup{}, errors.New("Backup dive " + strconv.Itoa(index+1) + " must be a JSON object")
+		}
+		backup.Dives = append(backup.Dives, item)
+	}
+	for _, document := range sliceValue(payload["license_documents"]) {
+		item := mapValue(document)
+		filename, contentType, data, err := decodePDFPayload(stringAny(item["filename"]), defaultString(stringAny(item["content_type"]), "application/pdf"), stringAny(item["data_b64"]))
+		if err != nil {
+			return store.Backup{}, err
+		}
+		backup.LicenseDocuments = append(backup.LicenseDocuments, store.BackupLicenseDocument{
+			LicenseID: stringAny(item["license_id"]), Filename: filename, ContentType: contentType, Data: data,
+		})
+	}
+	return backup, nil
 }

@@ -45,6 +45,7 @@ function emptyAccountState() {
     diveTotal: 0,
     diveFetchCount: 0,
     diveLocalChanges: 0,
+    samplesLoading: {},
     loading: true,
     error: "",
     profile: {},
@@ -204,6 +205,13 @@ export default {
       if (!["dive", "edit"].includes(this.view)) return null;
       return this.committedDives.find((dive) => String(dive.id) === this.place.id) || null;
     },
+    // The dive shown in full on this page, whose samples are loaded on demand.
+    shownDiveId() {
+      if (this.openDiveRecord) return String(this.openDiveRecord.id);
+      if (this.view !== "imports") return "";
+      const dive = this.waitingDives.find((entry) => String(entry.id) === this.place.id) || this.waitingDives[0];
+      return dive ? String(dive.id) : "";
+    },
     // These pages bring their own header on a phone, as in a notebook opened at one page.
     ownPhoneHeader() {
       return this.view === "create" || Boolean(this.openDiveRecord);
@@ -227,6 +235,12 @@ export default {
       else this.clearNotices();
       this.equipmentStatusMessage = "";
       window.scrollTo(0, 0);
+    },
+    shownDiveId: {
+      immediate: true,
+      handler(id) {
+        if (id) this.loadDiveSamples(id);
+      }
     },
     view(next, previous) {
       // Dive Sync can add dives at any time, so arriving at a list from elsewhere refreshes it.

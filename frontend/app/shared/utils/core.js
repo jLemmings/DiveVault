@@ -15,7 +15,7 @@ function isManualDive(dive) {
 function surfaceTemperature(dive) {
   const fieldTemp = dive?.fields?.temperature_surface_c;
   if (typeof fieldTemp === "number") return fieldTemp;
-  const samples = dive?.samples || [];
+  const samples = diveSamples(dive);
   const sampleWithTemp = samples.find((sample) => typeof sample.temperature_c === "number");
   return sampleWithTemp ? sampleWithTemp.temperature_c : null;
 }
@@ -148,8 +148,10 @@ function isNightDive(dive) {
   return hour >= 19 || hour < 6;
 }
 
+// Lists carry a few samples per dive (sample_preview); an open dive has them all.
 function diveSamples(dive) {
-  return Array.isArray(dive?.samples) ? dive.samples : [];
+  if (Array.isArray(dive?.samples)) return dive.samples;
+  return Array.isArray(dive?.sample_preview) ? dive.sample_preview : [];
 }
 
 function normalizeSampleTimeUnit(value) {

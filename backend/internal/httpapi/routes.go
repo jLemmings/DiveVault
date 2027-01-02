@@ -79,6 +79,7 @@ func APIRoutes() []Route {
 		route("GET", "/api/dives", AuthPrincipal, handleDivesGet),
 		route("POST", "/api/dives", AuthPrincipal, handleDivePost).withJSONBody().withRateLimit("dive_upload"),
 		route("GET", "/api/dives/{id}", AuthPrincipal, handleDiveGet).withPattern(`/api/dives/(\d+)`).withSample("/api/dives/1"),
+		route("GET", "/api/dives/{id}/samples", AuthPrincipal, handleDiveSamplesGet).withPattern(`/api/dives/(\d+)/samples`).withSample("/api/dives/1/samples"),
 		route("PUT", "/api/dives/{id}/logbook", AuthPrincipal, handleDiveLogbookPut).withPattern(`/api/dives/(\d+)/logbook`).withSample("/api/dives/1/logbook").withJSONBody(),
 		route("DELETE", "/api/dives/{id}", AuthPrincipal, handleDiveDelete).withPattern(`/api/dives/(\d+)`).withSample("/api/dives/1"),
 	}
