@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.2](https://github.com/jLemmings/DiveVault/compare/v0.9.1...v0.9.2) (2027-01-02)
+
+
+### Dependencies
+
+* update dependency @fontsource-variable/archivo to v6 ([#234](https://github.com/jLemmings/DiveVault/issues/234)) ([0383029](https://github.com/jLemmings/DiveVault/commit/0383029585d67e80fa08e1f8f6cd10d34e8aea19))
+* update module github.com/jackc/pgx/v5 to v5.14.1 ([#233](https://github.com/jLemmings/DiveVault/issues/233)) ([ce4bf1c](https://github.com/jLemmings/DiveVault/commit/ce4bf1cbccd934eb6bdc65b6a129596a7f60ce97))
+
 ## [0.9.1](https://github.com/jLemmings/DiveVault/compare/v0.9.0...v0.9.1) (2026-12-20)
 
 
