@@ -1,6 +1,6 @@
 import { missingImportFields, normalizeRequiredLogbookFields, isCommittedDive } from "~/shared/utils/core.js";
 import { requireJson } from "~/shared/api/client.js";
-import { createDive, deleteDive as deleteDiveRequest, fetchDives as fetchDivesRequest } from "~/shared/api/dives.js";
+import { createDive, deleteDive as deleteDiveRequest, fetchAllDives } from "~/shared/api/dives.js";
 import {
   fetchEquipment as fetchEquipmentRequest,
   markEquipmentServiced as markEquipmentServicedRequest,
@@ -41,10 +41,11 @@ export function createDiveDataMethods() {
       const equipmentIds = this.profileEquipmentSelectionEnabled ? selectedEquipmentIds : [];
       const durationMinutes = Number.parseFloat(this.manualDiveDraft.durationMinutes);
       const maxDepthM = Number.parseFloat(this.manualDiveDraft.maxDepthM);
-      const temperatureInput = String(this.manualDiveDraft.temperatureC || "").trim();
-      const tankVolumeInput = String(this.manualDiveDraft.tankVolumeL || "").trim();
-      const beginPressureInput = String(this.manualDiveDraft.beginPressureBar || "").trim();
-      const endPressureInput = String(this.manualDiveDraft.endPressureBar || "").trim();
+      // Number inputs give numbers, so ?? rather than ||: 0 °C and 0 bar are real readings.
+      const temperatureInput = String(this.manualDiveDraft.temperatureC ?? "").trim();
+      const tankVolumeInput = String(this.manualDiveDraft.tankVolumeL ?? "").trim();
+      const beginPressureInput = String(this.manualDiveDraft.beginPressureBar ?? "").trim();
+      const endPressureInput = String(this.manualDiveDraft.endPressureBar ?? "").trim();
       const temperatureC = temperatureInput === "" ? null : Number.parseFloat(temperatureInput);
       const tankVolume = tankVolumeInput === "" ? null : Number.parseFloat(tankVolumeInput);
       const beginPressure = beginPressureInput === "" ? null : Number.parseFloat(beginPressureInput);
@@ -261,7 +262,9 @@ export function createDiveDataMethods() {
         }
         this.notice = importedRecord ? "Import deleted." : "Dive deleted.";
         await this.navigate(importedRecord ? PATHS.imports : PATHS.logbook, { keepNotice: true, replace: true });
-        this.dives = this.dives.filter((entry) => String(entry.id) !== id);
+        const remaining = this.dives.filter((entry) => String(entry.id) !== id);
+        this.diveTotal = Math.max(remaining.length, this.diveTotal - (this.dives.length - remaining.length));
+        this.setDivesLocally(remaining);
         this.discardDraft(id);
         return true;
       } catch (error) {
@@ -271,24 +274,43 @@ export function createDiveDataMethods() {
         this.deletingDiveId = null;
       }
     },
+    // Every local change to the dive list goes through here, so a list read that
+    // started before the change can tell it is out of date (see fetchDives).
+    setDivesLocally(dives) {
+      this.dives = dives;
+      this.diveLocalChanges += 1;
+    },
     // A quiet refresh keeps the page on screen, for example to pick up dives Dive Sync has just sent.
     async fetchDives({ quiet = false } = {}) {
       if (!quiet) {
         this.loading = true;
         this.error = "";
       }
+      this.diveFetchCount += 1;
+      const fetchNumber = this.diveFetchCount;
+      const localChangesAtStart = this.diveLocalChanges;
       try {
-        const response = await fetchDivesRequest(this.apiClient());
-        const payload = await requireJson(response);
-        this.dives = Array.isArray(payload?.dives) ? payload.dives : [];
-        this.diveTotal = Number(payload?.total) || this.dives.length;
+        const { dives, total } = await fetchAllDives(this.apiClient());
+        // A newer read is on its way and will replace this one.
+        if (fetchNumber !== this.diveFetchCount) return;
+        // A save or delete finished while this read was in flight, so the list
+        // it got may bring back a deleted dive or undo an edit: read again.
+        if (localChangesAtStart !== this.diveLocalChanges) {
+          await this.fetchDives({ quiet: true });
+          return;
+        }
+        this.dives = dives;
+        this.diveTotal = total;
         this.error = "";
       } catch (error) {
+        if (fetchNumber !== this.diveFetchCount) return;
         const message = error.message || "Something went wrong";
         if (quiet) this.noticeError = message;
         else this.error = message;
       } finally {
-        this.loading = false;
+        // Only the latest read ends the loading state; an older one that
+        // returned early must not hide the spinner while the newer one runs.
+        if (fetchNumber === this.diveFetchCount) this.loading = false;
       }
     },
     async fetchProfileData() {

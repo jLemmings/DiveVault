@@ -33,6 +33,9 @@ export function createImportMethods() {
           ...Object.fromEntries(LOGBOOK_KEYS.map((key) => [key, draft[key]])),
           ...(commit ? { completed_at: draft.completed_at || new Date().toISOString() } : {}),
           equipment_ids: draft.equipment_ids,
+          // The backend replaces the whole logbook, so gear recorded only as a
+          // snapshot (dives restored from older backups) must be sent back.
+          ...(draft.equipment_snapshot?.length ? { equipment_snapshot: draft.equipment_snapshot } : {}),
           status: commit ? "complete" : "imported"
         }
       });
@@ -64,7 +67,7 @@ export function createImportMethods() {
         const queue = waiting(this.dives).map((entry) => String(entry.id));
         const updated = await this.persistDraft(diveId, draft, shouldCommit);
         this.discardDraft(id);
-        this.dives = this.dives.map((entry) => (String(entry.id) === id ? updated : entry));
+        this.setDivesLocally(this.dives.map((entry) => (String(entry.id) === id ? updated : entry)));
         const site = updated?.fields?.logbook?.site || this.$tx("The dive");
         if (wasCommitted) {
           this.notice = "Logbook updated.";
@@ -98,7 +101,7 @@ export function createImportMethods() {
       try {
         for (const dive of waiting(this.dives)) {
           const updated = await this.persistDraft(dive.id, { ...this.draftFor(dive), ...updates }, false);
-          this.dives = this.dives.map((entry) => (String(entry.id) === String(dive.id) ? updated : entry));
+          this.setDivesLocally(this.dives.map((entry) => (String(entry.id) === String(dive.id) ? updated : entry)));
           this.discardDraft(dive.id);
           count += 1;
         }

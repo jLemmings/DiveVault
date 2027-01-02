@@ -575,7 +575,12 @@ async function installAppMocks(page, options = {}) {
     }
 
     if (pathname === "/api/dives" && request.method() === "GET") {
-      await fulfillJson(route, { dives: clone(data.dives), stats: clone(data.stats) });
+      // Pages like the backend: limit defaults to 100 and is capped at MAX_LIST_LIMIT (200).
+      const requested = Number.parseInt(url.searchParams.get("limit") || "", 10);
+      const limit = Math.min(requested > 0 ? requested : 100, 200);
+      const offset = Math.max(Number.parseInt(url.searchParams.get("offset") || "0", 10) || 0, 0);
+      const page = data.dives.slice(offset, offset + limit);
+      await fulfillJson(route, { dives: clone(page), stats: clone(data.stats), limit, offset, total: data.dives.length });
       return;
     }
 

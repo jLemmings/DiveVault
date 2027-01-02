@@ -281,18 +281,31 @@ func (db *DB) GetUserProfile(ctx context.Context, userID string) (map[string]any
 	profile["equipment_selection_enabled"] = equipmentSelection
 	profile["logbook_display_fields"] = decodeSlice(logbookDisplayJSON)
 	profile["required_logbook_fields"] = decodeSlice(requiredJSON)
-	profile["licenses"], _ = db.listCollection(ctx, "user_profile_licenses", "license_id", userID)
-	profile["dive_sites"], _ = db.listCollection(ctx, "user_profile_dive_sites", "site_id", userID)
-	profile["buddies"], _ = db.listCollection(ctx, "user_profile_buddies", "buddy_id", userID)
-	profile["guides"], _ = db.listCollection(ctx, "user_profile_guides", "guide_id", userID)
+	// Lists are saved whole, so a failed read must fail the request: returning
+	// an empty list would let the next save delete every stored entry.
+	for _, collection := range []struct{ key, table, idColumn string }{
+		{"licenses", "user_profile_licenses", "license_id"},
+		{"dive_sites", "user_profile_dive_sites", "site_id"},
+		{"buddies", "user_profile_buddies", "buddy_id"},
+		{"guides", "user_profile_guides", "guide_id"},
+	} {
+		items, err := db.listCollection(ctx, collection.table, collection.idColumn, userID)
+		if err != nil {
+			return nil, err
+		}
+		profile[collection.key] = items
+	}
 	return profile, nil
 }
 
 func (db *DB) SaveUserProfile(ctx context.Context, userID string, payload map[string]any) (map[string]any, error) {
-	existing, _ := db.GetUserProfile(ctx, userID)
-	name := stringOrExisting(payload["name"], existing["name"])
-	email := stringOrExisting(payload["email"], existing["email"])
-	publicSlug := stringOrExisting(payload["public_slug"], existing["public_slug"])
+	existing, err := db.GetUserProfile(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	name := stringOrExisting(payload, "name", existing["name"])
+	email := stringOrExisting(payload, "email", existing["email"])
+	publicSlug := stringOrExisting(payload, "public_slug", existing["public_slug"])
 	publicEnabled := boolOrExisting(payload["public_dives_enabled"], existing["public_dives_enabled"])
 	equipmentSelection := boolOrExisting(payload["equipment_selection_enabled"], existing["equipment_selection_enabled"])
 	displayJSON, _ := json.Marshal(valueOr(payload["logbook_display_fields"], existing["logbook_display_fields"]))
@@ -377,7 +390,9 @@ func (db *DB) SaveProfileLicensePDF(ctx context.Context, userID string, licenseI
 func (db *DB) PublicProfile(ctx context.Context, slug string) (map[string]any, []Dive, error) {
 	var userID string
 	err := db.pool.QueryRow(ctx, `
-        SELECT user_id FROM user_profile WHERE public_dives_enabled=TRUE AND public_slug=$1
+        SELECT p.user_id FROM user_profile p
+        WHERE p.public_dives_enabled=TRUE AND p.public_slug=$1
+          AND NOT EXISTS (SELECT 1 FROM auth_users a WHERE a.id=p.user_id AND a.is_active=FALSE)
     `, cleanText(slug)).Scan(&userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil, nil
@@ -401,10 +416,27 @@ func (db *DB) PublicProfile(ctx context.Context, slug string) (map[string]any, [
 	if err != nil {
 		return nil, nil, err
 	}
-	for index := range dives {
-		dives[index] = publicDive(dives[index])
+	return publicProfile, publishedDives(dives), nil
+}
+
+// publishedDives keeps only dives the owner has committed to their logbook and
+// strips private data from them. Imported dives still waiting for review may
+// hold notes, buddy names and locations the owner has not checked yet.
+func publishedDives(dives []Dive) []Dive {
+	published := make([]Dive, 0, len(dives))
+	for _, dive := range dives {
+		if !isCommittedDive(dive) {
+			continue
+		}
+		published = append(published, publicDive(dive))
 	}
-	return publicProfile, dives, nil
+	return published
+}
+
+// isCommittedDive matches the frontend's isCommittedDive: a dive is part of
+// the logbook once its logbook status is "complete".
+func isCommittedDive(dive Dive) bool {
+	return stringValue(mapValue(dive.Fields["logbook"])["status"]) == "complete"
 }
 
 // publicDive strips identifiers and raw import data from a published dive.
@@ -693,9 +725,11 @@ func boolOrExisting(value any, fallback any) bool {
 	return false
 }
 
-func stringOrExisting(value any, fallback any) string {
-	if text := stringValue(value); text != "" {
-		return text
+// stringOrExisting returns payload[key] when the key is present, so a client
+// can clear a value by sending "", and the existing value when it is absent.
+func stringOrExisting(payload map[string]any, key string, fallback any) string {
+	if value, ok := payload[key]; ok && value != nil {
+		return stringValue(value)
 	}
 	return stringValue(fallback)
 }

@@ -229,12 +229,51 @@ func stringMapValue(value map[string]any, key string) string {
 
 func csvRow(dive store.Dive, logbook map[string]any, sample any, sampleIndex string) []string {
 	sampleMap, _ := sample.(map[string]any)
-	sampleJSON, _ := json.Marshal(sampleMap)
-	return []string{
-		fmt.Sprint(dive.ID), dive.DiveUID, stringField(logbook, "status", "imported"), stringField(logbook, "site", ""), stringField(logbook, "buddy", ""), stringField(logbook, "guide", ""), stringField(logbook, "weather_description", ""), stringField(logbook, "visibility", ""), stringField(logbook, "wetsuit_description", ""), stringField(logbook, "weight_description", ""), stringField(logbook, "notes", ""),
-		dive.Vendor, dive.Product, pointerString(dive.StartedAt), dive.ImportedAt, pointerInt(dive.DurationSeconds), pointerFloat(dive.MaxDepthM), pointerFloat(dive.AvgDepthM), dive.RawSHA256, fmt.Sprint(dive.SampleCount), sampleIndex,
-		fmt.Sprint(sampleMap["time_seconds"]), fmt.Sprint(sampleMap["depth_m"]), fmt.Sprint(sampleMap["temperature_c"]), fmt.Sprint(sampleMap["tank_pressure_bar"]), string(sampleJSON),
+	sampleJSON := ""
+	if sampleMap != nil {
+		if encoded, err := json.Marshal(sampleMap); err == nil {
+			sampleJSON = string(encoded)
+		}
 	}
+	text := func(key string, fallback string) string { return safeCell(stringField(logbook, key, fallback)) }
+	return []string{
+		fmt.Sprint(dive.ID), safeCell(dive.DiveUID), text("status", "imported"), text("site", ""), text("buddy", ""), text("guide", ""), text("weather_description", ""), text("visibility", ""), text("wetsuit_description", ""), text("weight_description", ""), text("notes", ""),
+		safeCell(dive.Vendor), safeCell(dive.Product), safeCell(pointerString(dive.StartedAt)), safeCell(dive.ImportedAt), pointerInt(dive.DurationSeconds), pointerFloat(dive.MaxDepthM), pointerFloat(dive.AvgDepthM), safeCell(dive.RawSHA256), fmt.Sprint(dive.SampleCount), sampleIndex,
+		sampleCell(sampleMap["time_seconds"]), sampleCell(sampleMap["depth_m"]), sampleCell(sampleMap["temperature_c"]), sampleCell(sampleMap["tank_pressure_bar"]), sampleJSON,
+	}
+}
+
+// sampleCell formats a sample value for CSV: empty when missing, the number as
+// is, and JSON for structured values such as per-tank pressures
+// ({"primary":200}) instead of Go's map[...] syntax.
+func sampleCell(value any) string {
+	switch typed := value.(type) {
+	case nil:
+		return ""
+	case string:
+		return safeCell(typed)
+	case float64, float32, int, int64, int32, bool:
+		return fmt.Sprint(typed)
+	default:
+		encoded, err := json.Marshal(typed)
+		if err != nil {
+			return ""
+		}
+		return string(encoded)
+	}
+}
+
+// safeCell stops spreadsheet apps from running user text as a formula
+// (CSV injection) by prefixing cells that start with a formula character.
+func safeCell(value string) string {
+	if value == "" {
+		return value
+	}
+	switch value[0] {
+	case '=', '+', '-', '@', '\t', '\r':
+		return "'" + value
+	}
+	return value
 }
 
 func stringField(m map[string]any, key string, fallback string) string {

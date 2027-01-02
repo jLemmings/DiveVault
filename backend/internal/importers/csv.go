@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -44,8 +45,15 @@ func CSVPreview(csvText string) (Preview, error) {
 	if strings.TrimSpace(csvText) == "" {
 		return Preview{}, errors.New("CSV import file is empty")
 	}
+	// Excel's "CSV UTF-8" starts with a byte order mark, which would otherwise
+	// become part of the first header name.
+	csvText = strings.TrimPrefix(csvText, "\ufeff")
 	reader := csv.NewReader(strings.NewReader(csvText))
 	reader.TrimLeadingSpace = true
+	// Tools often drop trailing empty cells, and notes like 5" wetsuit contain
+	// bare quotes; neither should reject the whole file. Missing cells read as "".
+	reader.FieldsPerRecord = -1
+	reader.LazyQuotes = true
 	headers, err := reader.Read()
 	if err != nil {
 		return Preview{}, errors.New("CSV import requires a header row")
@@ -93,14 +101,14 @@ func csvPayload(index map[string]int, record []string, rowNumber int) (map[strin
 	}
 	startedAt := value("started_at")
 	if startedAt == "" && value("date") != "" && value("time") != "" {
-		timeValue := value("time")
-		if len(timeValue) == 5 {
-			timeValue += ":00"
-		}
-		startedAt = value("date") + "T" + timeValue
+		startedAt = value("date") + "T" + value("time")
 	}
 	if startedAt == "" {
 		return nil, nil, errors.New("started_at is required")
+	}
+	startedAt, err := normalizeStartedAt(startedAt)
+	if err != nil {
+		return nil, nil, err
 	}
 	durationSeconds := parsePositiveSeconds(value("duration_seconds"), value("duration_minutes"))
 	if durationSeconds == nil {
@@ -191,10 +199,39 @@ func ParseFloat(value string) *float64 {
 		return nil
 	}
 	parsed, err := strconv.ParseFloat(value, 64)
-	if err != nil {
+	// NaN and ±Inf parse but cannot be stored as JSON, which would make the
+	// dive fail to save; treat them like any other unreadable number.
+	if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) {
 		return nil
 	}
 	return &parsed
+}
+
+// localStartedAtLayouts are accepted start times without a UTC offset. They
+// are stored as local wall-clock time, like the Subsurface importer does.
+var localStartedAtLayouts = []string{
+	"2006-01-02T15:04:05",
+	"2006-01-02T15:04",
+	"2006-01-02 15:04:05",
+	"2006-01-02 15:04",
+}
+
+// normalizeStartedAt validates a start time and stores it in one sortable
+// form. started_at is a TEXT column sorted as text, so 2026-05-03T9:30 would
+// sort after 10:00 and is not a date browsers can parse.
+func normalizeStartedAt(value string) (string, error) {
+	if _, err := time.Parse(time.RFC3339, value); err == nil {
+		return value, nil
+	}
+	for _, layout := range localStartedAtLayouts {
+		if parsed, err := time.Parse(layout, value); err == nil {
+			return parsed.Format("2006-01-02T15:04:05"), nil
+		}
+	}
+	if _, err := time.Parse("2006-01-02", value); err == nil {
+		return value, nil
+	}
+	return "", fmt.Errorf("started_at %q is not a valid date and time; use a format like 2026-05-03T10:00:00", value)
 }
 
 func parseFloat(value string) *float64 {

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func TestSearchSendsUserAgentEmailAndParsesResult(t *testing.T) {
@@ -125,5 +126,26 @@ func TestNilThrottleDoesNotBlock(t *testing.T) {
 	var throttle *Throttle
 	if err := throttle.Wait(context.Background()); err != nil {
 		t.Fatalf("nil throttle returned error: %v", err)
+	}
+}
+
+func TestSearchTruncatesLongQueryOnCharacterBoundary(t *testing.T) {
+	var gotQuery string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = r.URL.Query().Get("q")
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	defer server.Close()
+
+	// "ü" is two bytes; an odd prefix puts a character across the byte limit.
+	query := "x" + strings.Repeat("ü", MaxQueryLength)
+	if _, _, err := (Client{BaseURL: server.URL}).Search(context.Background(), query); err != nil {
+		t.Fatalf("Search returned error: %v", err)
+	}
+	if !utf8.ValidString(gotQuery) {
+		t.Fatalf("forwarded query is not valid UTF-8: %q", gotQuery)
+	}
+	if len(gotQuery) > MaxQueryLength || len(gotQuery) < MaxQueryLength-1 {
+		t.Fatalf("forwarded query is %d bytes, expected at most %d", len(gotQuery), MaxQueryLength)
 	}
 }
