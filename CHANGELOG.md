@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.3](https://github.com/jLemmings/DiveVault/compare/v0.9.2...v0.9.3) (2027-01-02)
+
+
+### Bug Fixes
+
+* make backup restoration atomic and verify round-trip compatibility ([#237](https://github.com/jLemmings/DiveVault/issues/237)) ([e313812](https://github.com/jLemmings/DiveVault/commit/e3138121be982e55f01e2134e02815b9bf50d059))
+
 ## [0.9.2](https://github.com/jLemmings/DiveVault/compare/v0.9.1...v0.9.2) (2027-01-02)
 
 
