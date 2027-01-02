@@ -449,9 +449,25 @@ test("edits the diver's lists and shares the logbook", async ({ page }) => {
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Noor", { exact: true })).toBeVisible();
 
-  // The switch saves at once.
+  // What visitors will see is said before anything is published.
+  await expect(page.getByText(/Visitors see your name/)).toBeVisible();
+  const profileWrites = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT" && new URL(request.url()).pathname === "/api/profile") profileWrites.push(request);
+  });
+  const sharingSwitch = page.getByRole("switch", { name: "Anyone with the link can see my dives" });
+  await sharingSwitch.click();
+  const question = page.getByRole("alertdialog", { name: "Make your logbook public?" });
+  await expect(question).toContainText("buddy, guide, conditions and notes");
+  await expect(question).toContainText("your gear, cards, email and saved lists stay private");
+  await question.getByRole("button", { name: "Cancel" }).click();
+  await expect(sharingSwitch).not.toBeChecked();
+  expect(profileWrites).toHaveLength(0);
+
+  // Once agreed, the switch saves at once.
+  await sharingSwitch.click();
   const sharing = requestBody(page, "PUT", "/api/profile");
-  await page.getByRole("switch", { name: "Anyone with the link can see my dives" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Make it public" }).click();
   expect(await sharing).toEqual({ public_dives_enabled: true, public_slug: "avery-marlow" });
   await expect(page.getByText("Your logbook is public.")).toBeVisible();
   await expect(page.getByText(/\/public\/avery-marlow$/)).toBeVisible();

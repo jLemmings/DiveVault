@@ -138,3 +138,23 @@ func TestUnquoteDotEnvValue(t *testing.T) {
 		}
 	}
 }
+
+func TestBackupExpandedLimitDefaultsToFourTimesTheImportLimit(t *testing.T) {
+	t.Setenv("MAX_BACKUP_EXPANDED_BYTES", "")
+	cfg, err := Load([]string{"--frontend-dir", ".", "--max-backup-import-bytes", "1000"})
+	if err != nil {
+		t.Fatalf("Load returned error: %v", err)
+	}
+	if cfg.MaxBackupExpandedBytes != 4000 {
+		t.Fatalf("MaxBackupExpandedBytes = %d, expected 4000", cfg.MaxBackupExpandedBytes)
+	}
+	// A JSON backup is as large unpacked as uploaded, so the unpacked limit
+	// never drops below the upload limit.
+	cfg, err = Load([]string{"--frontend-dir", ".", "--max-backup-import-bytes", "1000", "--max-backup-expanded-bytes", "10"})
+	if err != nil {
+		t.Fatalf("Load returned error: %v", err)
+	}
+	if cfg.MaxBackupExpandedBytes != 1000 {
+		t.Fatalf("MaxBackupExpandedBytes = %d, expected the import limit 1000", cfg.MaxBackupExpandedBytes)
+	}
+}

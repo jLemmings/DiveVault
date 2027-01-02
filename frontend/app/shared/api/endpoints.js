@@ -42,6 +42,10 @@ export function diveLogbookUrl(diveId) {
   return `${API_ENDPOINTS.dives}/${encodeURIComponent(diveId)}/logbook`;
 }
 
+export function diveSamplesUrl(diveId) {
+  return `${API_ENDPOINTS.dives}/${encodeURIComponent(diveId)}/samples`;
+}
+
 export function diveUrl(diveId) {
   return `${API_ENDPOINTS.dives}/${encodeURIComponent(diveId)}`;
 }

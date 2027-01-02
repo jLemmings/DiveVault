@@ -366,6 +366,16 @@ async function setupTestState(page, { signedIn = true, user = baseUser() } = {})
   );
 }
 
+// The backend's dive list: a preview of the samples (evenly spaced, at most
+// about 32 here) instead of all of them.
+function listedDive(dive) {
+  const { samples, ...rest } = clone(dive);
+  const all = Array.isArray(samples) ? samples : [];
+  const step = Math.max(1, Math.ceil(all.length / 32));
+  const preview = all.filter((_, index) => index % step === 0 || index === all.length - 1);
+  return { ...rest, sample_count: all.length, ...(preview.length ? { sample_preview: preview } : {}) };
+}
+
 async function installAppMocks(page, options = {}) {
   const data = {
     ...baseData(),
@@ -580,7 +590,63 @@ async function installAppMocks(page, options = {}) {
       const limit = Math.min(requested > 0 ? requested : 100, 200);
       const offset = Math.max(Number.parseInt(url.searchParams.get("offset") || "0", 10) || 0, 0);
       const page = data.dives.slice(offset, offset + limit);
-      await fulfillJson(route, { dives: clone(page), stats: clone(data.stats), limit, offset, total: data.dives.length });
+      // Like the backend, lists send a sample preview unless samples are asked for.
+      const dives = url.searchParams.get("include_samples") ? clone(page) : page.map(listedDive);
+      await fulfillJson(route, { dives, stats: clone(data.stats), limit, offset, total: data.dives.length });
+      return;
+    }
+
+    const samplesMatch = pathname.match(/^\/api\/dives\/([^/]+)\/samples$/);
+    if (samplesMatch && request.method() === "GET") {
+      const dive = data.dives.find((entry) => String(entry.id) === samplesMatch[1]);
+      if (!dive) {
+        await fulfillJson(route, { error: "Dive not found" }, 404);
+        return;
+      }
+      const samples = clone(Array.isArray(dive.samples) ? dive.samples : []);
+      await fulfillJson(route, { id: dive.id, samples, sample_count: samples.length });
+      return;
+    }
+
+    if (pathname === "/api/backup/export" && request.method() === "GET") {
+      const backup = data.backup || {};
+      await route.fulfill({
+        status: 200,
+        contentType: "application/zip",
+        headers: {
+          "Content-Disposition": 'attachment; filename="divevault-backup-test.zip"',
+          "X-DiveVault-Backup-Restorable": String(backup.restorable !== false),
+          "X-DiveVault-Backup-Expanded-Bytes": String(backup.expandedBytes ?? 2048),
+          "X-DiveVault-Backup-Max-Import-Bytes": String(backup.maxImportBytes ?? 26214400),
+          "X-DiveVault-Backup-Max-Expanded-Bytes": String(backup.maxExpandedBytes ?? 104857600)
+        },
+        body: "PK-test-backup"
+      });
+      return;
+    }
+
+    if (pathname === "/api/backup/import" && request.method() === "POST") {
+      const mode = url.searchParams.get("mode") || "merge";
+      data.backupImports = [...(data.backupImports || []), mode];
+      const summary = {
+        dives_in_backup: 3,
+        dives_inserted: 2,
+        dives_existing: 1,
+        dives_conflicting: 0,
+        dives_removed: 0,
+        equipment_imported: 1,
+        equipment_removed: 0,
+        profile_entries_imported: 1,
+        profile_entries_removed: 0,
+        device_states_imported: 1,
+        license_documents_imported: 0
+      };
+      const replace = { ...summary, mode: "replace", dry_run: true, dives_removed: 4, equipment_removed: 2 };
+      const body =
+        mode === "preview"
+          ? { summary: { ...summary, mode: "preview", dry_run: true, replace } }
+          : { summary: mode === "replace" ? { ...replace, dry_run: false } : { ...summary, mode, dry_run: false } };
+      await fulfillJson(route, body);
       return;
     }
 
@@ -707,4 +773,4 @@ async function gotoAndWait(page, url = "/") {
   await expect(page.locator("#app")).toBeVisible();
 }
 
-export { baseData, buildDive, clone, gotoAndWait, installAppMocks };
+export { baseData, buildDive, clone, gotoAndWait, installAppMocks, listedDive };

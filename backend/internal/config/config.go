@@ -14,28 +14,32 @@ import (
 )
 
 type Config struct {
-	Host                           string
-	Port                           int
-	DatabaseURL                    string
-	CORSOrigin                     string
-	FrontendDir                    string
-	AuthJWTSecret                  string
-	AuthJWTIssuer                  string
-	AuthJWTAudience                string
-	AuthTokenTTLSeconds            int
-	DemoMode                       bool
-	CLIAuthRequestTTL              int
-	CLIAuthTokenTTL                int
-	NominatimBaseURL               string
-	NominatimUserAgent             string
-	NominatimEmail                 string
-	DBStartupRetries               int
-	DBStartupRetryDelaySeconds     float64
-	DBConnectTimeoutSeconds        int
-	DBPoolSize                     int
-	StartupMigrations              string
-	MaxJSONBodyBytes               int64
-	MaxBackupImportBytes           int64
+	Host                       string
+	Port                       int
+	DatabaseURL                string
+	CORSOrigin                 string
+	FrontendDir                string
+	AuthJWTSecret              string
+	AuthJWTIssuer              string
+	AuthJWTAudience            string
+	AuthTokenTTLSeconds        int
+	DemoMode                   bool
+	CLIAuthRequestTTL          int
+	CLIAuthTokenTTL            int
+	NominatimBaseURL           string
+	NominatimUserAgent         string
+	NominatimEmail             string
+	DBStartupRetries           int
+	DBStartupRetryDelaySeconds float64
+	DBConnectTimeoutSeconds    int
+	DBPoolSize                 int
+	StartupMigrations          string
+	MaxJSONBodyBytes           int64
+	MaxBackupImportBytes       int64
+	// MaxBackupExpandedBytes limits the unpacked size of a ZIP backup. It is
+	// never below MaxBackupImportBytes, so an uploaded JSON backup and the
+	// same backup zipped are both accepted.
+	MaxBackupExpandedBytes         int64
 	MaxCSVImportBytes              int64
 	MaxSubsurfaceImportBytes       int64
 	MaxListLimit                   int
@@ -96,6 +100,7 @@ func Load(args []string) (Config, error) {
 	fs.StringVar(&cfg.StartupMigrations, "startup-migrations", envString("STARTUP_MIGRATIONS", "enabled"), "Startup migration mode")
 	fs.Int64Var(&cfg.MaxJSONBodyBytes, "max-json-body-bytes", envInt64("MAX_JSON_BODY_BYTES", 1024*1024), "Maximum JSON body bytes")
 	fs.Int64Var(&cfg.MaxBackupImportBytes, "max-backup-import-bytes", envInt64("MAX_BACKUP_IMPORT_BYTES", 25*1024*1024), "Maximum backup import bytes")
+	fs.Int64Var(&cfg.MaxBackupExpandedBytes, "max-backup-expanded-bytes", envInt64("MAX_BACKUP_EXPANDED_BYTES", 0), "Maximum unpacked size of a ZIP backup (default: 4x max-backup-import-bytes)")
 	fs.Int64Var(&cfg.MaxCSVImportBytes, "max-csv-import-bytes", envInt64("MAX_CSV_IMPORT_BYTES", 5*1024*1024), "Maximum CSV import bytes")
 	fs.Int64Var(&cfg.MaxSubsurfaceImportBytes, "max-subsurface-import-bytes", envInt64("MAX_SUBSURFACE_IMPORT_BYTES", 15*1024*1024), "Maximum Subsurface import bytes")
 	fs.IntVar(&cfg.MaxListLimit, "max-list-limit", envInt("MAX_LIST_LIMIT", 200), "Maximum list endpoint page size")
@@ -131,6 +136,12 @@ func Load(args []string) (Config, error) {
 	cfg.LogLevel = parseLogLevel(*logLevel)
 	if cfg.AuthTokenTTLSeconds < 300 {
 		cfg.AuthTokenTTLSeconds = 300
+	}
+	if cfg.MaxBackupExpandedBytes <= 0 {
+		cfg.MaxBackupExpandedBytes = 4 * cfg.MaxBackupImportBytes
+	}
+	if cfg.MaxBackupExpandedBytes < cfg.MaxBackupImportBytes {
+		cfg.MaxBackupExpandedBytes = cfg.MaxBackupImportBytes
 	}
 	cfg.FrontendDir = resolveRepoPath(cfg.FrontendDir)
 	return cfg, nil

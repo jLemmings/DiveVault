@@ -213,3 +213,19 @@ Use `Application, data and access` -> `Choose a backup` only when restoring a
 DiveVault backup archive. Backup restore is different from CSV and Subsurface
 migration: it restores DiveVault account data, saved lists, PDFs, imported dive
 state, and logbook records from a DiveVault backup file.
+
+Choosing a backup first shows what it holds, without changing anything. You
+then choose one of two modes:
+
+- **Add what's missing** (`mode=merge`, the API default) adds dives, gear, list
+  entries and card PDFs the account does not have, and keeps everything it has.
+- **Replace with the backup** (`mode=replace`) makes the account match the
+  backup: dives, gear and card PDFs that are not in the backup are deleted.
+
+A restore is one database transaction: if any part fails, nothing changes.
+
+Restores are limited by the upload size (`MAX_BACKUP_IMPORT_BYTES`, default
+`25 MiB`) and by what a ZIP backup unpacks to (`MAX_BACKUP_EXPANDED_BYTES`,
+default four times the upload limit). When you download a backup this server
+could not restore, the app warns you first, so you can raise those settings
+before you need the backup.

@@ -9,12 +9,49 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type DB struct {
-	pool          *pgxpool.Pool
+	pool *pgxpool.Pool
+	// tx is set on the DB that InTx hands to its callback: every store method
+	// called on it then runs inside that one transaction.
+	tx            pgx.Tx
 	settingsReady atomic.Bool
+}
+
+// querier is what store methods run their SQL on: the pool, or the
+// transaction of an InTx callback. Begin on a transaction opens a savepoint,
+// so methods that use their own transaction still nest inside InTx.
+type querier interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
+func (db *DB) conn() querier {
+	if db.tx != nil {
+		return db.tx
+	}
+	return db.pool
+}
+
+// InTx runs fn in one transaction and commits only when fn returns nil; any
+// error rolls every change back. The DB passed to fn must not be used after
+// fn returns.
+func (db *DB) InTx(ctx context.Context, fn func(tx *DB) error) error {
+	tx, err := db.conn().Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := fn(&DB{pool: db.pool, tx: tx}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 type WaitOptions struct {

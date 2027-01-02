@@ -36,6 +36,7 @@
   { "method": "GET", "path": "/api/dives" },
   { "method": "POST", "path": "/api/dives" },
   { "method": "GET", "path": "/api/dives/{id}", "sample_path": "/api/dives/1" },
+  { "method": "GET", "path": "/api/dives/{id}/samples", "sample_path": "/api/dives/1/samples" },
   { "method": "PUT", "path": "/api/dives/{id}/logbook", "sample_path": "/api/dives/1/logbook" },
   { "method": "DELETE", "path": "/api/dives/{id}", "sample_path": "/api/dives/1" }
 ]
