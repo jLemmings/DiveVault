@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
 
 import { isNightDive, pressureRange } from "../app/shared/utils/core.js";
 import { baseData, buildDive, clone, gotoAndWait, installAppMocks } from "./helpers/app-fixtures.js";
@@ -89,7 +90,9 @@ test("a dive list read that started before a commit does not bring the import ba
     }
   );
 
-  await mainNav(page).getByRole("link", { name: /Imports/ }).click();
+  await mainNav(page)
+    .getByRole("link", { name: /Imports/ })
+    .click();
   await expect(page).toHaveURL(/\/imports$/);
   await page.getByLabel("Where was it? Required").fill("House Reef");
   await page.getByRole("button", { name: "Add to logbook", exact: true }).click();
@@ -166,7 +169,10 @@ test("a failed site rename keeps the edit open on the same site", async ({ page 
 
   // A site without dives: if the form loses track of it, it falls back to
   // Blue Hole (which has dives), so a lost edit is visible.
-  await page.getByRole("button", { name: /^Alpha Reef/ }).first().click();
+  await page
+    .getByRole("button", { name: /^Alpha Reef/ })
+    .first()
+    .click();
   await page.getByRole("button", { name: "Edit site" }).click();
   await page.getByLabel("Site name").fill("Alpha Reef North");
   await page.getByRole("button", { name: "Save site" }).click();
@@ -186,9 +192,48 @@ test("draws pressure from samples that store it as a single number", async ({ pa
   await expect(page.getByText("200 to 90 bar", { exact: true })).toBeVisible();
 });
 
-test("the user list says 'Account deleted.' in German", async ({ page }) => {
-  const locale = JSON.parse(await (await import("node:fs/promises")).readFile(new URL("../i18n/locales/de.json", import.meta.url), "utf8"));
+test("the user list says 'Account deleted.' in German", () => {
+  const locale = JSON.parse(readFileSync(new URL("../i18n/locales/de.json", import.meta.url), "utf8"));
   expect(locale["Account deleted."]).toBe("Konto gelöscht.");
+});
+
+test("a dive added between two page reads is loaded once and not skipped", async ({ page }) => {
+  const baseline = baseData();
+  baseline.dives = Array.from({ length: 250 }, (_, index) =>
+    buildDive({
+      id: 1000 + index,
+      site: `Site ${index}`,
+      status: "complete",
+      samples: [],
+      started_at: new Date(Date.UTC(2025, 0, 1, 9) + (250 - index) * 86400000).toISOString()
+    })
+  );
+  const data = await installAppMocks(page, { data: baseline });
+  // Dive Sync adds a newest dive after the first page was read, which shifts
+  // the second page by one.
+  let added = false;
+  let firstPageReads = 0;
+  await page.route(
+    (url) => url.pathname === "/api/dives",
+    async (route) => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === "GET" && url.searchParams.get("offset") === "0") firstPageReads += 1;
+      if (route.request().method() === "GET" && url.searchParams.get("offset") === "200" && !added) {
+        added = true;
+        data.dives.unshift(
+          buildDive({ id: 5000, site: "Fresh Sync", status: "complete", samples: [], started_at: "2026-06-01T09:00:00Z" })
+        );
+      }
+      await route.fallback();
+    }
+  );
+
+  await gotoAndWait(page, "/logs/5000");
+  await expect(page.getByRole("heading", { name: "Fresh Sync" })).toBeVisible();
+  expect(firstPageReads).toBeGreaterThan(1);
+
+  await gotoAndWait(page, "/");
+  await expect(page.getByText(/^251 dives/).first()).toBeVisible();
 });
 
 test("pure helpers: date-only start times and single-number pressures", () => {
